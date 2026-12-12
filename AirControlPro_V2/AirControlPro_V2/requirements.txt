@@ -1,0 +1,8 @@
+mediapipe==0.10.21
+numpy==1.26.4
+opencv-contrib-python==4.11.0.86
+PySide6==6.8.3
+PyAutoGUI==0.9.54
+psutil==6.1.1
+vosk==0.3.45
+sounddevice==0.5.6

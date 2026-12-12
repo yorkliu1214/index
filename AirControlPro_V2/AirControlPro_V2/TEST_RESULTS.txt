@@ -1,0 +1,14 @@
+test_classifier (test_advanced.Advanced.test_classifier) ... ok
+test_filter (test_advanced.Advanced.test_filter) ... ok
+test_pinch (test_advanced.Advanced.test_pinch) ... ok
+test_qt_event_collision (test_advanced.Advanced.test_qt_event_collision) ... ok
+test_click (test_core.Tests.test_click) ... ok
+test_loss (test_core.Tests.test_loss) ... ok
+test_map (test_core.Tests.test_map) ... ok
+test_ratio (test_core.Tests.test_ratio) ... ok
+test_store (test_core.Tests.test_store) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.012s
+
+OK
