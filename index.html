@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI API 額度管理與計費平台｜Studio 3.0</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg-page: #fdf8f3;
+      --sidebar-w: 245px;
+      --primary: #5368d5;        /* 楓葉紅 */
+      --primary-hover: #a63a24;
+      --primary-soft: #fdeee6;   /* 淡楓橘 */
+      --amber: #8a79cf;          /* 琥珀金 */
+      --chestnut: #5368d5;       /* 栗子棕 */
+      --olive: #5ba995;          /* 秋苔綠 */
+      --text-main: #2c1e18;      /* 深焙棕黑 */
+      --text-muted: #7c675b;
+      --border-soft: #eddcc9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: linear-gradient(160deg, #fdf8f3 0%, #f9efe4 100%);
+      color: var(--text-main);
+      font-family: "Segoe UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* ==================== 飄落楓葉背景動畫 ==================== */
+    .maple-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 1;
+    }
+    .maple-leaf {
+      position: absolute;
+      top: -10%;
+      opacity: 0.28;
+      user-select: none;
+      animation: fallSway linear infinite;
+    }
+    @keyframes fallSway {
+      0%   { transform: translateY(0) translateX(0) rotate(0deg); opacity: 0; }
+      10%  { opacity: 0.30; }
+      50%  { transform: translateY(50vh) translateX(35px) rotate(160deg); }
+      90%  { opacity: 0.25; }
+      100% { transform: translateY(112vh) translateX(-25px) rotate(340deg); opacity: 0; }
+    }
+    .maple-leaf:nth-child(1) { left: 8%;  font-size: 20px; animation-duration: 15s; animation-delay: 0s; }
+    .maple-leaf:nth-child(2) { left: 22%; font-size: 16px; animation-duration: 19s; animation-delay: 3s; }
+    .maple-leaf:nth-child(3) { left: 38%; font-size: 24px; animation-duration: 17s; animation-delay: 6s; }
+    .maple-leaf:nth-child(4) { left: 55%; font-size: 18px; animation-duration: 21s; animation-delay: 1s; }
+    .maple-leaf:nth-child(5) { left: 72%; font-size: 22px; animation-duration: 16s; animation-delay: 4s; }
+    .maple-leaf:nth-child(6) { left: 88%; font-size: 17px; animation-duration: 20s; animation-delay: 8s; }
+    .maple-leaf:nth-child(7) { left: 46%; font-size: 15px; animation-duration: 23s; animation-delay: 10s; }
+    .maple-leaf:nth-child(8) { left: 94%; font-size: 21px; animation-duration: 18s; animation-delay: 2s; }
+
+    /* ==================== 左側暖米白側邊欄 ==================== */
+    .app-layout { display: flex; min-height: 100vh; position: relative; z-index: 2; }
+    .sidebar {
+      width: var(--sidebar-w);
+      background: rgba(255, 251, 247, 0.96);
+      border-right: 1px solid var(--border-soft);
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0; bottom: 0; left: 0;
+      z-index: 100;
+      box-shadow: 2px 0 12px rgba(124, 45, 18, 0.04);
+    }
+    .brand-box { display: flex; align-items: center; gap: 12px; padding: 4px 6px 20px; border-bottom: 1px dashed var(--border-soft); margin-bottom: 12px; }
+    .brand-icon {
+      width: 42px; height: 42px; border-radius: 12px;
+      background: linear-gradient(135deg, #5368d5, #e07a22);
+      color: #fff; font-size: 21px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 10px rgba(200, 75, 49, 0.28);
+    }
+    .brand-title { font-weight: 700; font-size: 15.5px; color: var(--chestnut); line-height: 1.2; }
+    .brand-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+    .side-nav { list-style: none; padding: 0; margin: 4px 0 auto; }
+    .side-nav li { margin-bottom: 6px; }
+    .side-link {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; border-radius: 10px; cursor: pointer;
+      color: #5c463a; font-size: 13.5px; font-weight: 600;
+      transition: all 0.18s ease; text-decoration: none;
+    }
+    .side-link:hover { background: #fdf0e6; color: var(--primary); }
+    .side-link.active {
+      background: linear-gradient(135deg, #5368d5, #d96b27);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(200, 75, 49, 0.28);
+    }
+    .side-badge {
+      font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: #fae8dc; color: #a63a24;
+    }
+    .side-link.active .side-badge { background: rgba(255,255,255,0.24); color: #ffffff; }
+
+    .sidebar-footer {
+      border-top: 1px dashed var(--border-soft);
+      padding-top: 14px; font-size: 12px; color: var(--text-muted);
+    }
+    .status-dot {
+      display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+      background: #65a30d; margin-right: 6px;
+    }
+
+    /* ==================== 右側主內容區 ==================== */
+    .main-content {
+      margin-left: var(--sidebar-w);
+      flex: 1;
+      padding: 20px 26px 42px;
+      max-width: calc(100% - var(--sidebar-w));
+    }
+
+    /* 暖白圓角卡片 */
+    .panel-card {
+      background: rgba(255, 253, 250, 0.95);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      box-shadow: 0 3px 12px rgba(124, 45, 18, 0.045);
+      padding: 18px 22px;
+      margin-bottom: 18px;
+    }
+
+    /* 頂部標題列 */
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+      background: linear-gradient(90deg, #fffdf9 0%, #fff6ec 100%);
+    }
+    .topbar-title { font-size: 18.5px; font-weight: 700; color: var(--chestnut); margin: 0; }
+    .topbar-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .rbac-switcher {
+      display: flex; align-items: center; gap: 10px;
+      background: #fdf1e6; border: 1px solid #f0d5be;
+      padding: 6px 12px; border-radius: 10px;
+    }
+    .rbac-switcher label { font-size: 12px; font-weight: 600; color: #4358bd; white-space: nowrap; margin: 0; }
+
+    .btn-maple {
+      background: linear-gradient(135deg, #5368d5, #d96b27);
+      color: #fff; border: none; border-radius: 8px;
+      font-size: 13px; font-weight: 600; padding: 8px 16px;
+      transition: all 0.15s ease;
+    }
+    .btn-maple:hover { background: linear-gradient(135deg, #a63a24, #b85319); color: #fff; transform: translateY(-1px); }
+    .btn-maple:disabled { opacity: 0.55; transform: none; }
+
+    .btn-autumn-outline {
+      background: #fffaf5; color: #4358bd; border: 1px solid #e7c9b0;
+      border-radius: 8px; font-size: 12.5px; font-weight: 600; padding: 6px 12px;
+    }
+    .btn-autumn-outline:hover { background: #fdeee6; color: #5368d5; }
+
+    /* 角色狀態提示條 */
+    .role-banner {
+      background: #fffdf9;
+      border: 1px solid var(--border-soft);
+      border-left: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 11px 18px;
+      margin-bottom: 18px;
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+      font-size: 13px; color: #4a372d;
+    }
+    .role-pill {
+      background: var(--primary-soft); color: #4358bd;
+      font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px;
+    }
+
+    /* 4 張秋日色條 KPI 卡片 */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 18px; }
+    @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card {
+      background: #fffdfa;
+      border: 1px solid var(--border-soft);
+      border-top: 3.5px solid var(--primary);
+      border-radius: 14px;
+      padding: 16px 20px;
+      box-shadow: 0 3px 10px rgba(124, 45, 18, 0.04);
+      transition: transform 0.15s ease;
+    }
+    .kpi-card:hover { transform: translateY(-2px); }
+    .kpi-card.k-amber { border-top-color: var(--amber); }
+    .kpi-card.k-chestnut { border-top-color: var(--chestnut); }
+    .kpi-card.k-olive { border-top-color: var(--olive); }
+    .kpi-label { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+    .kpi-value { font-size: 26px; font-weight: 700; color: var(--text-main); line-height: 1.2; margin-bottom: 6px; }
+    .kpi-sub { font-size: 11.5px; color: var(--text-muted); }
+
+    /* 區塊標題與表格 */
+    .sec-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; margin-bottom: 14px;
+    }
+    .sec-title { font-size: 15px; font-weight: 700; color: var(--chestnut); margin: 0; }
+    .sec-hint { font-size: 12px; color: var(--text-muted); }
+
+    .clean-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .clean-table thead th {
+      background: #fdf0e4; color: #4358bd; font-weight: 700;
+      padding: 10px 14px; border-bottom: 1px solid #f0d5be; white-space: nowrap;
+    }
+    .clean-table tbody td {
+      padding: 11px 14px; border-bottom: 1px solid #f5ebe1; vertical-align: middle;
+    }
+    .clean-table tbody tr:hover { background: #fff8f1; }
+
+    /* 柔和秋日狀態膠囊 */
+    .pill-ok { background: #e9f2df; color: #4d6b2a; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+    .pill-err { background: #fde2dd; color: #b91c1c; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+    .pill-gray { background: #ece5df; color: #6b5b52; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+    .btn-del-soft {
+      background: #fde2dd; color: #b91c1c; border: none; border-radius: 6px;
+      padding: 3px 10px; font-size: 12px; font-weight: 600;
+    }
+    .btn-del-soft:hover { background: #fac8bf; }
+    .btn-edit-soft {
+      background: #fdf0e4; color: #4358bd; border: none; border-radius: 6px;
+      padding: 4px 10px; font-size: 12px; font-weight: 600;
+    }
+    .btn-edit-soft:hover { background: #f8dec8; }
+
+    .form-control:focus, .form-select:focus {
+      border-color: #8a79cf;
+      box-shadow: 0 0 0 0.2rem rgba(200, 75, 49, 0.15);
+    }
+
+    .page-section { display: none; }
+    .page-section.active { display: block; }
+  
+:root{--bg-page:#f5f7fb;--sidebar-w:260px;--primary:#5368d5;--primary-hover:#4358bd;--primary-soft:#e8edfa;--amber:#f4bc73;--chestnut:#24324a;--olive:#83c9ad;--text-main:#24324a;--text-muted:#66758b;--border-soft:#e1e6f0;color-scheme:light}body{background:radial-gradient(ellipse at 90% 0,#e8edfa 0,transparent 35%),#f5f7fb;font-family:Inter,"Microsoft JhengHei",sans-serif}.maple-layer{display:none!important}.sidebar{background:#ffffff;padding:28px 18px;box-shadow:none}.brand-icon{background:linear-gradient(135deg,#aab9ff,#5368d5);color:#ffffff;font-size:25px}.brand-icon:after{content:'M'}.brand-title{font-size:21px;letter-spacing:-1px}.brand-sub{font-size:10px;letter-spacing:1px}.side-nav{margin-top:24px}.side-link{color:#52627a;padding:15px 12px;margin-bottom:5px}.side-link:hover,.side-link.active{background:#e8edfa;color:#4358bd;box-shadow:none}.side-badge,.role-pill{background:#e8edfa;color:#4358bd}.sidebar-footer{border-color:#e1e6f0}.main-content{padding:30px 36px 60px}.panel-card,.kpi-card,.role-banner{background:#ffffff;border:1px solid #e1e6f0;box-shadow:0 12px 30px #0002;border-radius:18px}.topbar{background:transparent;border:0;padding:0;box-shadow:none}.topbar-title{font-size:24px;letter-spacing:-.7px}.topbar-sub,.sec-hint{color:#66758b}.rbac-switcher{background:#ffffff;border-color:#e1e6f0}.rbac-switcher label{color:#52627a}.btn-maple{background:#5368d5;color:#ffffff;border-radius:10px;padding:10px 17px}.btn-maple:hover{background:#4358bd;color:#ffffff}.btn-autumn-outline,.btn-edit-soft{background:#edf1fa;color:#4358bd;border:1px solid #dce3f6}.btn-autumn-outline:hover,.btn-edit-soft:hover{background:#5368d5;color:#fff}.role-banner{color:#52627a;border-left:3px solid #5368d5}.kpi-card{padding:22px;position:relative;overflow:hidden}.kpi-card:after{content:'';position:absolute;right:-22px;top:-30px;width:100px;height:100px;border:1px solid #ffffff12;border-radius:50%;box-shadow:0 0 0 15px #ffffff04,0 0 0 30px #ffffff03}.kpi-value{font-size:32px;letter-spacing:-1.5px;font-variant-numeric:tabular-nums}.sec-title{font-size:16px}.clean-table thead th{background:#edf1fa;color:#66758b;border-color:#e1e6f0}.clean-table tbody td{border-color:#e1e6f0}.clean-table tbody tr:hover{background:#f3f6ff}.form-control,.form-select,.form-select.bg-white{background-color:#f8faff!important;color:#24324a!important;border-color:#dce3f6!important;min-height:40px}.form-control::placeholder{color:#85858e}.text-muted,.text-dark{color:#66758b!important}.pill-ok{background:#e2f5ec;color:#176b4b}.pill-gray{background:#e1e6f0;color:#52627a}.pill-err,.btn-del-soft{background:#fce9ec;color:#a82b45}.modal-content,.modal-header,.modal-body,#aiOutput{background:#ffffff!important;color:#24324a!important;border-color:#e1e6f0!important}.modal-title{color:#24324a!important}.btn-close{filter:none}.nav-pills .nav-link.active{background:#5368d5!important;color:#ffffff!important}.nav-link{color:#66758b}.hero{position:relative;overflow:hidden;padding:32px;background:linear-gradient(110deg,#e8edfa,#ffffff 75%);border:1px solid #dce3f6;border-radius:22px;margin-bottom:22px}.hero h2{font-size:34px;letter-spacing:-1.4px;margin:10px 0}.eyebrow{font-size:10px;letter-spacing:3px;color:#5368d5;font-weight:700}.hero p{color:#52627a;margin:0}.hero:after{content:'';position:absolute;right:5%;top:-100px;width:300px;height:300px;border:1px solid #e8a36a40;border-radius:50%;box-shadow:0 0 0 24px #e8a36a0b,0 0 0 48px #e8a36a08,0 0 0 72px #e8a36a05;pointer-events:none}.gate{position:fixed;inset:0;z-index:500;display:grid;grid-template-columns:1.15fr 1fr;background:#f8faff;overflow:auto}.gate-art{position:relative;overflow:hidden;min-height:100vh;padding:7vw;display:flex;flex-direction:column;justify-content:space-between;background:radial-gradient(circle at 55% 55%,#c9b8f4 0,#e8edfa 35%,#ffffff 70%)}.orbit{position:absolute;left:50%;top:48%;width:280px;height:280px;transform:translate(-50%,-50%);border:1px solid #ffc28b80;border-radius:50%;box-shadow:0 0 0 30px #ffc28b0c,0 0 0 65px #ffc28b0b,0 0 0 100px #ffc28b08,0 0 70px #ffad6440;display:grid;place-items:center;font-size:100px;font-weight:800;color:#5368d5;animation:pulse 5s ease-in-out infinite}.gate-art h1{font-size:clamp(36px,5vw,74px);line-height:1.08;letter-spacing:-3px;position:relative}.gate-art footer{position:relative;color:#52627a}.gate-form{display:flex;align-items:center;justify-content:center;padding:40px}.gate-inner{width:min(100%,420px)}.gate-inner h2{font-size:36px;letter-spacing:-1px;margin:14px 0}.gate-inner p{color:#66758b}.gate-inner .form-control{min-height:48px}.gate-inner .btn{min-height:46px}.gate-inner label{color:#52627a}.gate[hidden]{display:none}.app-layout[hidden]{display:none}.notice{position:fixed;bottom:20px;right:20px;z-index:1100;background:#ffffff;border:1px solid #dce3f6;border-radius:12px;padding:15px 20px;max-width:400px;color:#fff}.estimate{padding:12px 16px;margin-top:15px;border:1px solid #dce3f6;border-radius:10px;color:#4358bd;background:#edf1fa}.side-link:focus-visible,button:focus-visible{outline:2px solid #4358bd;outline-offset:3px}@keyframes pulse{50%{box-shadow:0 0 0 35px #ffc28b12,0 0 0 70px #ffc28b0b,0 0 0 105px #ffc28b08,0 0 90px #ffad6460}}@media(max-width:850px){.gate{grid-template-columns:1fr}.gate-art{min-height:220px;padding:30px}.gate-art h1{font-size:32px;letter-spacing:-1px}.orbit{width:120px;height:120px;left:80%;font-size:45px;opacity:.45}.gate-form{padding:30px}.sidebar{position:static;width:100%;padding:15px}.app-layout{display:block}.side-nav{display:flex;overflow:auto;margin:0}.side-nav li{flex-shrink:0}.sidebar-footer{display:flex;gap:10px;align-items:center}.main-content{margin:0;max-width:100%;padding:18px}.hero h2{font-size:25px}.kpi-value{font-size:23px}.kpi-card{padding:14px}.hero:after{opacity:.3}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+ .gate-art{background:radial-gradient(circle at 55% 45%,#c9b8f4 0,#e8edfa 40%,#f5f7fb 80%)}.orbit{border-color:#5368d566;box-shadow:0 0 0 30px #5368d50c,0 0 0 65px #5368d50a,0 0 0 100px #5368d508; color:#5368d5}.panel-card,.kpi-card,.role-banner{box-shadow:0 10px 35px #24324a09}.notice{color:#24324a}.gate-inner{padding:28px;border-radius:24px;background:#ffffffcc;box-shadow:0 20px 80px #5368d510}.hero:after{border-color:#5368d540}.gate-art h1{color:#24324a}.kpi-value{color:#24324a}@keyframes pulse{50%{box-shadow:0 0 0 35px #5368d512,0 0 0 70px #5368d50b,0 0 0 105px #5368d508}} </style>
+</head>
+<body>
+
+<!-- ==================== 飄落楓葉氛圍層 ==================== -->
+<div id="mapleLayer" class="maple-layer" aria-hidden="true">
+  <span class="maple-leaf"></span>
+  <span class="maple-leaf"></span>
+  <span class="maple-leaf"></span>
+  <span class="maple-leaf"></span>
+  <span class="maple-leaf"></span>
+  <span class="maple-leaf"></span>
+  <span class="maple-leaf"></span>
+  <span class="maple-leaf"></span>
+</div>
+
+<section id="gate" class="gate"><div class="gate-art"><div class="eyebrow">MAPLE / FINOPS STUDIO</div><div class="orbit" aria-hidden="true">M</div><h1>Every token.<br>Every dollar.<br><span style="color:#5368d5">In focus.</span></h1><footer>AI 成本治理 · 組織預算 · 智慧洞察<br>MAPLEAPI / STUDIO 3.0</footer></div><div class="gate-form"><div class="gate-inner"><div class="eyebrow">WORKSPACE ACCESS</div><h2>歡迎來到 MapleAPI</h2><p>掌握每一筆 AI 支出，從這裡開始。</p><ul class="nav nav-pills nav-fill mb-3 small">
+          <li class="nav-item"><a class="nav-link active" id="tabLoginBtn" href="#" style="background:#5368d5;" onclick="event.preventDefault();switchAuthTab('login')">帳密登入</a></li>
+          <li class="nav-item"><a class="nav-link text-dark" id="tabRegBtn" href="#" onclick="event.preventDefault();switchAuthTab('register')">註冊新組織 (+$10)</a></li>
+        </ul>
+        <div id="loginForm">
+          <div class="mb-2"><label class="form-label small">Email</label><input id="loginEmail" type="email" class="form-control form-control-sm"></div>
+          <div class="mb-3"><label class="form-label small">密碼</label><input id="loginPwd" type="password" class="form-control form-control-sm"></div>
+          <button class="btn btn-maple w-100" onclick="doLogin()">驗證並登入</button>
+        </div>
+        <div id="registerForm" style="display:none;">
+          <div class="mb-2"><label class="form-label small">組織名稱</label><input id="regOrg" class="form-control form-control-sm" placeholder="例如：測試開發團隊"></div>
+          <div class="mb-2"><label class="form-label small">管理員姓名</label><input id="regName" class="form-control form-control-sm"></div>
+          <div class="mb-2"><label class="form-label small">Email</label><input id="regEmail" type="email" class="form-control form-control-sm"></div>
+          <div class="mb-3"><label class="form-label small">密碼</label><input id="regPwd" type="password" class="form-control form-control-sm"></div>
+          <button class="btn btn-maple w-100" onclick="doRegister()">建立組織並贈送 $10 測試額度</button>
+        </div>
+        <div id="authMsg" class="text-danger small mt-2"></div><button class="btn btn-autumn-outline w-100 mt-3" onclick="enterDemo()">探索離線展示工作區</button></div></div></section><div class="app-layout" hidden>
+  <!-- ==================== 左側暖米白導覽欄 ==================== -->
+  <aside class="sidebar">
+    <div class="brand-box">
+      <div class="brand-icon"></div>
+      <div>
+        <div class="brand-title">MapleAPI</div>
+        <div class="brand-sub">AI API 額度管理與計費</div>
+      </div>
+    </div>
+
+    <ul class="side-nav">
+      <li>
+        <a class="side-link" onclick="showPage('keys_pg', this)">
+          <span>金鑰管理與模擬計費</span>
+          <span class="side-badge">F2 / F4</span>
+        </a>
+      </li>
+      <li>
+        <a class="side-link" onclick="showPage('models_users', this)">
+          <span>模型費率與權限管理</span>
+          <span class="side-badge">F1 / F3</span>
+        </a>
+      </li>
+      <li>
+        <a class="side-link active" onclick="showPage('reports', this)">
+          <span>用量儀表板與帳務報表</span>
+          <span class="side-badge">F5</span>
+        </a>
+      </li>
+      <li>
+        <a class="side-link" onclick="showPage('ai_page', this)">
+          <span>Gemini AI 智慧解析</span>
+          <span class="side-badge">AI</span>
+        </a>
+      </li>
+    </ul>
+
+    <div class="sidebar-footer">
+      <div class="mb-1"><span class="status-dot"></span><span id="connectionLabel">尚未同步</span></div>
+      <div class="mb-3" style="font-size:11px;">計費單位：USD / 百萬 Tokens</div>
+      <button class="btn btn-autumn-outline btn-sm w-100" onclick="logout()">登出工作區</button>
+    </div>
+  </aside>
+
+  <!-- ==================== 右側主內容區 ==================== -->
+  <main class="main-content">
+    <!-- 頂部標題與 RBAC 快速切換列 -->
+    <div class="panel-card topbar">
+      <div>
+        <h1 class="topbar-title"> AI API 額度管理與計費平台</h1>
+        <div class="topbar-sub">Google Sheets 關聯式資料庫後端 ｜ Google Gemini AI 智慧解析引擎</div>
+      </div>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <div class="rbac-switcher">
+          <label for="quickUserSelect">模擬登入身分 (RBAC)：</label>
+          <select id="quickUserSelect" class="form-select form-select-sm border-0 bg-white" style="min-width: 240px;" onchange="switchQuickUser()">
+            <option value="1|1|林志明|admin@starlab.tw|admin">#1 林志明｜星辰科技 [管理員 (admin)]</option>
+            <option value="2|1|陳佳琪|dev@starlab.tw|developer">#2 陳佳琪｜星辰科技 [開發者 (developer)]</option>
+            <option value="3|1|王大衛|viewer@starlab.tw|viewer">#3 王大衛｜星辰科技 [檢視者 (viewer)]</option>
+            <option value="4|2|劉承宇|admin@dyu-project.tw|admin">#4 劉承宇｜大葉資工 [管理員 (admin)]</option>
+          </select>
+        </div>
+        <button hidden id="btnLeafToggle" class="btn btn-autumn-outline" onclick="toggleLeaves()" title="切換飄落楓葉動畫"> 落葉：開</button>
+        <button id="btnSync" class="btn btn-maple" onclick="refreshData()">同步 Google Sheets</button>
+      </div>
+    </div>
+
+    <!-- 目前使用者權限提示列 -->
+    <div class="role-banner">
+      <div id="roleBannerText">載入組織與權限資料中...</div>
+      <span id="roleBannerPill" class="role-pill">--</span>
+    </div>
+
+    <!-- 4 張秋日色條 KPI 卡片 -->
+    <div class="hero"><div class="eyebrow">01 / WORKSPACE OVERVIEW</div><h2>讓 AI 成本，盡在掌握。</h2><p id="workspaceNote">用量、預算與風險的統一視圖</p></div><div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">組織錢包餘額 (USD)</div>
+        <div id="kpiBalance" class="kpi-value">--</div>
+        <div id="kpiThreshold" class="kpi-sub">低餘額警戒值：--</div>
+      </div>
+      <div class="kpi-card k-amber">
+        <div class="kpi-label">API 金鑰總數</div>
+        <div id="kpiKeys" class="kpi-value">--</div>
+        <div id="kpiKeysActive" class="kpi-sub">啟用中：--</div>
+      </div>
+      <div class="kpi-card k-chestnut">
+        <div class="kpi-label">累計成功花費 (USD)</div>
+        <div id="kpiSpent" class="kpi-value">--</div>
+        <div id="kpiReqs" class="kpi-sub">成功請求 / 總請求：--</div>
+      </div>
+      <div class="kpi-card k-olive">
+        <div class="kpi-label">系統告警通知數</div>
+        <div id="kpiAlerts" class="kpi-value">--</div>
+        <div id="kpiOrgName" class="kpi-sub">所屬組織：--</div>
+      </div>
+    </div>
+
+    <!-- ==================== 分頁 1：金鑰管理與模擬計費 (F2 / F4) ==================== -->
+    <section id="page-keys_pg" class="page-section">
+      <!-- F2 新增金鑰 -->
+      <div class="panel-card">
+        <div class="sec-head">
+          <h2 class="sec-title"> F2｜API 金鑰核發（新增至 api_keys 工作表）</h2>
+          <span class="sec-hint">僅限 admin / developer 執行核發、調整上限與撤銷</span>
+        </div>
+        <div class="row g-2 align-items-end">
+          <div class="col-md-5">
+            <label class="form-label small text-muted mb-1">專案金鑰名稱</label>
+            <input id="newKeyName" class="form-control form-control-sm" placeholder="例如：線上客服機器人">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small text-muted mb-1">單月預算上限 (USD)</label>
+            <input id="newKeyLimit" type="number" step="0.5" class="form-control form-control-sm" value="10">
+          </div>
+          <div class="col-md-3">
+            <button class="btn btn-maple btn-sm w-100 writer-btn" onclick="createKey()">新增 API 金鑰</button>
+          </div>
+        </div>
+        <div id="newKeyAlert" class="alert alert-warning small mt-3 mb-0" style="display:none;"></div>
+      </div>
+
+      <!-- F4 模擬測試台 -->
+      <div class="panel-card">
+        <div class="sec-head">
+          <h2 class="sec-title"> F4｜API 模擬測試台與即時扣款（GAS LockService 防超扣）</h2>
+          <span class="sec-hint">自動檢核餘額 (402) 與金鑰月限額 (429)，同步寫入 usage_logs 與 transactions</span>
+        </div>
+        <div class="row g-2 align-items-end">
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">選擇 API 金鑰</label>
+            <select id="pgKey" class="form-select form-select-sm"></select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small text-muted mb-1">選擇 AI 模型</label>
+            <select id="pgModel" class="form-select form-select-sm"></select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-1">Input Tokens</label>
+            <input id="pgIn" type="number" class="form-control form-control-sm" value="200000">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small text-muted mb-1">Output Tokens</label>
+            <input id="pgOut" type="number" class="form-control form-control-sm" value="80000">
+          </div>
+          <div class="col-md-2">
+            <button id="btnPgCall" class="btn btn-maple btn-sm w-100 writer-btn" onclick="sendMockCall()">發送並扣款</button>
+          </div>
+        </div>
+        <div class="estimate" id="estimate">預估費用：請選擇模型</div><div id="pgResult" class="alert alert-warning small mt-3 mb-0" style="display:none;"></div>
+      </div>
+
+      <!-- 金鑰清單看板 -->
+      <div class="panel-card">
+        <div class="sec-head">
+          <h2 class="sec-title"> F2｜組織 API 金鑰即時看板</h2>
+          <div class="d-flex gap-2">
+            <input id="keySearch" class="form-control form-control-sm" style="width: 190px;" placeholder="關鍵字搜尋金鑰名稱..." oninput="renderKeysTable()">
+            <select id="keyStatusFilter" class="form-select form-select-sm" style="width: 130px;" onchange="renderKeysTable()">
+              <option value="">全部狀態</option>
+              <option value="active">啟用中</option>
+              <option value="revoked">已撤銷</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="clean-table">
+            <thead>
+              <tr><th>金鑰編號</th><th>專案金鑰名稱</th><th>前綴遮罩</th><th>單月預算上限</th><th>即時狀態</th><th>管理操作</th></tr>
+            </thead>
+            <tbody id="keysTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 分頁 2：模型費率與成員權限 (F1 / F3) ==================== -->
+    <section id="page-models_users" class="page-section">
+      <!-- F3 模型費率管理 -->
+      <div class="panel-card">
+        <div class="sec-head">
+          <h2 class="sec-title"> F3｜AI 模型與每百萬 Token 費率管理（ai_models 工作表）</h2>
+          <span class="sec-hint">僅限 admin 管理員執行新增、單價調整與軟停用</span>
+        </div>
+        <div class="row g-2 align-items-end mb-3">
+          <div class="col-md-3"><label class="form-label small text-muted mb-1">模型代碼</label><input id="newModelCode" class="form-control form-control-sm" placeholder="例如：gpt-5-mini"></div>
+          <div class="col-md-2"><label class="form-label small text-muted mb-1">供應商</label><input id="newModelProv" class="form-control form-control-sm" placeholder="OpenAI"></div>
+          <div class="col-md-2"><label class="form-label small text-muted mb-1">Input $/1M</label><input id="newModelIn" type="number" step="0.01" class="form-control form-control-sm" value="0.20"></div>
+          <div class="col-md-2"><label class="form-label small text-muted mb-1">Output $/1M</label><input id="newModelOut" type="number" step="0.01" class="form-control form-control-sm" value="0.80"></div>
+          <div class="col-md-3"><button class="btn btn-maple btn-sm w-100 admin-btn" onclick="addModel()">新增 AI 模型</button></div>
+        </div>
+        <div class="table-responsive" style="max-height: 320px; overflow-y: auto;">
+          <table class="clean-table">
+            <thead>
+              <tr><th>編號</th><th>模型代碼</th><th>供應商</th><th>Input ($/1M)</th><th>Output ($/1M)</th><th>狀態</th><th>F3 管理操作</th></tr>
+            </thead>
+            <tbody id="modelsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- F1 成員 RBAC 管理 -->
+      <div class="panel-card">
+        <div class="sec-head">
+          <h2 class="sec-title"> F1｜組織成員與 RBAC 角色管理（users 工作表）</h2>
+          <span class="sec-hint">僅限 admin 管理員執行新增、變更角色與刪除</span>
+        </div>
+        <div class="row g-2 align-items-end mb-3">
+          <div class="col-md-3"><label class="form-label small text-muted mb-1">姓名</label><input id="newUserName" class="form-control form-control-sm" placeholder="成員姓名"></div>
+          <div class="col-md-3"><label class="form-label small text-muted mb-1">Email 帳號</label><input id="newUserEmail" type="email" class="form-control form-control-sm" placeholder="user@company.tw"></div>
+          <div class="col-md-2"><label class="form-label small text-muted mb-1">RBAC 角色</label>
+            <select id="newUserRole" class="form-select form-select-sm">
+              <option value="developer">developer</option>
+              <option value="viewer">viewer</option>
+              <option value="admin">admin</option>
+            </select>
+          </div>
+          <div class="col-md-2"><label class="form-label small text-muted mb-1">預設密碼</label><input id="newUserPwd" class="form-control form-control-sm" type="password" placeholder="設定初始密碼"></div>
+          <div class="col-md-2"><button class="btn btn-maple btn-sm w-100 admin-btn" onclick="addUser()">新增成員</button></div>
+        </div>
+        <div class="table-responsive">
+          <table class="clean-table">
+            <thead>
+              <tr><th>編號</th><th>姓名</th><th>Email</th><th>角色權限</th><th>F1 管理操作</th></tr>
+            </thead>
+            <tbody id="usersTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 分頁 3：用量儀表板與帳務報表 (F5) ==================== -->
+    <section id="page-reports" class="page-section active">
+      <!-- Chart.js 雙圖表 -->
+      <div class="row g-3 mb-3">
+        <div class="col-md-7">
+          <div class="panel-card h-100 mb-0">
+            <div class="sec-head"><h2 class="sec-title"> F5｜每日 API 花費趨勢 (USD)</h2></div>
+            <canvas id="trendChart" height="120"></canvas>
+          </div>
+        </div>
+        <div class="col-md-5">
+          <div class="panel-card h-100 mb-0">
+            <div class="sec-head"><h2 class="sec-title"> F5｜各 AI 模型花費佔比</h2></div>
+            <canvas id="modelChart" height="165"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- 日誌篩選、儲值與匯出 -->
+      <div class="panel-card">
+        <div class="sec-head">
+          <h2 class="sec-title"> F5｜API 呼叫日誌查詢與儲值（usage_logs / transactions）</h2>
+          <div class="d-flex gap-2 flex-wrap">
+            <select id="filterModel" class="form-select form-select-sm" style="width:160px;" onchange="renderLogsTable()"><option value="">全部模型</option></select>
+            <select id="filterStatus" class="form-select form-select-sm" style="width:130px;" onchange="renderLogsTable()">
+              <option value="">全部狀態碼</option>
+              <option value="200">200 成功</option>
+              <option value="402">402 餘額不足</option>
+              <option value="429">429 超出限額</option>
+            </select>
+            <button class="btn btn-maple btn-sm admin-btn" onclick="doTopup(10)">＋ 儲值 $10</button>
+            <button class="btn btn-autumn-outline btn-sm" onclick="exportLogsCSV()">匯出 CSV</button>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="clean-table">
+            <thead>
+              <tr><th>日誌編號</th><th>金鑰 ID</th><th>AI 模型</th><th>Input / Output Tokens</th><th>總費用 (USD)</th><th>狀態碼</th><th>呼叫時間</th></tr>
+            </thead>
+            <tbody id="logsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    <div class="panel-card"><h2 class="sec-title mb-3">交易明細 / Transactions</h2><div id="txView" class="table-responsive"></div></div><div class="panel-card"><h2 class="sec-title mb-3">通知中心 / Alerts</h2><div id="alertView"></div></div></section>
+
+    <!-- ==================== 分頁 4：Gemini AI 智慧解析 (AI) ==================== -->
+    <section id="page-ai_page" class="page-section">
+      <div class="panel-card">
+        <div class="sec-head">
+          <h2 class="sec-title"> Gemini AI｜雲端試算表成本與異常智慧解析</h2>
+          <span class="sec-hint">由 GAS 後端安全呼叫 Gemini 2.5 Flash API 即時分析</span>
+        </div>
+        <div class="mb-2 d-flex gap-2 flex-wrap">
+          <button class="btn btn-edit-soft" onclick="setAiPrompt('請分析目前組織的 API 花費結構，找出成本最高的模型並提供 3 點降本建議。')">💡 成本結構與降本建議</button>
+          <button class="btn btn-edit-soft" onclick="setAiPrompt('請檢查最近的 402/429 異常阻斷與低餘額告警紀錄，說明原因與處理建議。')">⚠️ 異常阻斷與告警診斷</button>
+          <button class="btn btn-edit-soft" onclick="setAiPrompt('請根據目前的消費速度，預估剩餘餘額的風險並建議合適的儲值金額與單月預算上限。')">📈 餘額風險與預算規劃</button>
+        </div>
+        <div class="input-group mb-3">
+          <input id="aiQuestion" class="form-control" value="請分析目前組織的 API 花費結構，找出成本最高的模型並提供 3 點降本建議。">
+          <button id="btnAI" class="btn btn-maple" onclick="askGemini()">開始 Gemini 解析</button>
+        </div>
+        <div id="aiOutput" class="p-3 rounded" style="background:#fffaf4; border:1px solid #f0d5be; white-space:pre-wrap; min-height:220px; font-size:13.5px; line-height:1.7;">點擊上方「開始 Gemini 解析」，系統將彙整 Google Sheets 即時數據並產出專業 FinOps 分析報告...</div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  const GAS_URL = "https://script.google.com/macros/s/AKfycbwrptYD0pD4XopevIDMgUR5IFUyBjOWhub7tc62oTW6b45L6swsI2c4P4DTzzg2nEYMZw/exec";
+
+  let sessionToken = ""; let currentUser = null; let demoMode = false; let sessionVersion = 0;
+  let appData = null;
+  let trendChartObj = null;
+  let modelChartObj = null;
+  let leavesOn = true;
+
+  function toggleLeaves() {
+    leavesOn = !leavesOn;
+    document.getElementById("mapleLayer").style.display = leavesOn ? "block" : "none";
+    document.getElementById("btnLeafToggle").innerText = leavesOn ? " 落葉：開" : " 落葉：關";
+  }
+
+  async function callGAS(payload) {
+    if (demoMode) return demoResponse(payload);
+    if (currentUser && !["login","registerOrg"].includes(payload.action)) {
+      payload.session_token = sessionToken;
+      if (!payload.org_id) payload.org_id = currentUser.org_id;
+    }
+    try {
+      const res = await fetch(GAS_URL, {
+        method: "POST",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      const text = await res.text();
+      try { return JSON.parse(text); }
+      catch (e) { return { status: "error", message: "後端未回傳正確 JSON，請確認 GAS 部署權限為『所有人』。" }; }
+    } catch (err) {
+      return { status: "error", message: "連線失敗：" + err.message };
+    }
+  }
+
+  function showPage(pageId, linkEl) {
+    document.querySelectorAll(".page-section").forEach(s => s.classList.remove("active"));
+    document.getElementById("page-" + pageId).classList.add("active");
+    document.querySelectorAll(".side-link").forEach(a => a.classList.remove("active"));
+    if (linkEl) linkEl.classList.add("active");
+  }
+
+  function switchQuickUser() {
+    const parts = document.getElementById("quickUserSelect").value.split("|");
+    currentUser = { user_id: Number(parts[0]), org_id: Number(parts[1]), username: parts[2], email: parts[3], role: parts[4] };
+    applyRBAC();
+    refreshData();
+  }
+
+  function applyRBAC() {
+    const isAdmin = currentUser.role === "admin";
+    const isWriter = currentUser.role === "admin" || currentUser.role === "developer";
+    document.querySelectorAll(".admin-btn").forEach(b => b.disabled = !isAdmin);
+    document.querySelectorAll(".writer-btn").forEach(b => b.disabled = !isWriter);
+
+    const roleDesc = isAdmin
+      ? "完整管理權限：可管理成員 RBAC、AI 模型費率、儲值與所有專案金鑰。"
+      : (isWriter ? "開發者權限：可核發／管理專案金鑰與執行測試台扣款，不可修改模型費率與成員。" : "唯讀檢視權限：僅可檢視儀表板報表與 Gemini AI 解析，不可執行新增或扣款。");
+    const roleLabel = isAdmin ? "系統管理員 (admin)" : (isWriter ? "開發者 (developer)" : "檢視者 (viewer)");
+    const orgName = appData && appData.organization ? appData.organization.org_name : "組織 #" + currentUser.org_id;
+
+    document.getElementById("roleBannerText").innerText = `目前使用者：${currentUser.username}（${orgName}）｜${roleDesc}`;
+    document.getElementById("roleBannerPill").innerText = roleLabel;
+  }
+
+  async function refreshData() {
+    if (!currentUser) return; const version=sessionVersion;
+    const btn = document.getElementById("btnSync");
+    btn.disabled = true; btn.innerText = "同步中...";
+    const res = await callGAS({ action: "getAllData", org_id: currentUser.org_id });
+    btn.disabled = false; btn.innerText = "同步 Google Sheets";
+    if (res.status !== "ok") { alert("讀取失敗：" + res.message); return; }
+    if(version!==sessionVersion)return;
+    appData = res; document.getElementById("connectionLabel").textContent=demoMode?"離線展示":"同步成功";
+    applyRBAC();
+    renderKPIsAndCharts();
+    renderPlaygroundOptions(); updateEstimate();
+    renderKeysTable();
+    renderLogsTable();
+    renderModelsTable();
+    renderUsersTable(); renderExtra();
+  }
+
+  function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+  function getModelCode(modelId) {
+    for (let i = 0; i < appData.ai_models.length; i++) {
+      if (Number(appData.ai_models[i].model_id) === Number(modelId)) return appData.ai_models[i].model_code;
+    }
+    return "#" + modelId;
+  }
+
+  function renderKPIsAndCharts() {
+    const org = appData.organization;
+    let totalSpent = 0, okCount = 0, activeKeys = 0;
+    const dailyMap = {}, modelMap = {};
+
+    for (let i = 0; i < appData.api_keys.length; i++) if (appData.api_keys[i].status === "active") activeKeys++;
+    for (let i = 0; i < appData.usage_logs.length; i++) {
+      const l = appData.usage_logs[i];
+      if (Number(l.status_code) === 200) {
+        const c = Number(l.total_cost);
+        totalSpent += c; okCount++;
+        const day = String(l.created_at).slice(0, 10);
+        dailyMap[day] = (dailyMap[day] || 0) + c;
+        const mCode = getModelCode(l.model_id);
+        modelMap[mCode] = (modelMap[mCode] || 0) + c;
+      }
+    }
+
+    document.getElementById("kpiBalance").innerText = "$" + Number(org.balance).toFixed(4);
+    document.getElementById("kpiThreshold").innerText = "低餘額警戒值：$" + Number(org.low_balance_threshold).toFixed(2);
+    document.getElementById("kpiKeys").innerText = appData.api_keys.length + " 組";
+    document.getElementById("kpiKeysActive").innerText = "啟用中：" + activeKeys + " 組";
+    document.getElementById("kpiSpent").innerText = "$" + totalSpent.toFixed(4);
+    document.getElementById("kpiReqs").innerText = `成功 / 總請求：${okCount} / ${appData.usage_logs.length} 筆`;
+    document.getElementById("kpiAlerts").innerText = appData.alerts.length + " 筆";
+    document.getElementById("kpiOrgName").innerText = "所屬組織：" + org.org_name;
+
+    // 秋楓配色折線圖
+    const days = Object.keys(dailyMap).sort();
+    if (trendChartObj) trendChartObj.destroy();
+    trendChartObj = new Chart(document.getElementById("trendChart"), {
+      type: "line",
+      data: {
+        labels: days,
+        datasets: [{
+          label: "每日花費 (USD)",
+          data: days.map(d => Number(dailyMap[d].toFixed(4))),
+          borderColor: "#5368d5",
+          backgroundColor: "rgba(245, 166, 91, 0.14)",
+          pointBackgroundColor: "#4358bd",
+          fill: true,
+          tension: 0.3
+        }]
+      }
+    });
+
+    // 秋楓配色甜甜圈圖
+    const mLabels = Object.keys(modelMap);
+    if (modelChartObj) modelChartObj.destroy();
+    modelChartObj = new Chart(document.getElementById("modelChart"), {
+      type: "doughnut",
+      data: {
+        labels: mLabels,
+        datasets: [{
+          data: mLabels.map(k => Number(modelMap[k].toFixed(4))),
+          backgroundColor: ["#5368d5", "#8a79cf", "#5368d5", "#a7b8f5", "#5ba995", "#8a79cf"]
+        }]
+      }
+    });
+  }
+
+  function renderPlaygroundOptions() {
+    const kSel = document.getElementById("pgKey"), mSel = document.getElementById("pgModel"), fSel = document.getElementById("filterModel");
+    kSel.innerHTML = ""; mSel.innerHTML = ""; fSel.innerHTML = '<option value="">全部模型</option>';
+    for (let i = 0; i < appData.api_keys.length; i++) {
+      const k = appData.api_keys[i];
+      kSel.innerHTML += `<option value="${k.key_id}">${esc(k.key_name)} (${esc(k.key_prefix)}) [${esc(k.status)}]</option>`;
+    }
+    for (let i = 0; i < appData.ai_models.length; i++) {
+      const m = appData.ai_models[i];
+      fSel.innerHTML += `<option value="${m.model_id}">${esc(m.model_code)}</option>`;
+      if (Number(m.is_active) === 1) mSel.innerHTML += `<option value="${m.model_id}">${esc(m.model_code)} ($${m.input_price_per_1m}/$${m.output_price_per_1m})</option>`;
+    }
+  }
+
+  function renderKeysTable() {
+    const kw = (document.getElementById("keySearch").value || "").toLowerCase();
+    const st = document.getElementById("keyStatusFilter").value;
+    const tbody = document.getElementById("keysTbody");
+    tbody.innerHTML = "";
+    const canEdit = currentUser.role !== "viewer";
+    for (let i = 0; i < appData.api_keys.length; i++) {
+      const k = appData.api_keys[i];
+      if (kw && !String(k.key_name).toLowerCase().includes(kw)) continue;
+      if (st && k.status !== st) continue;
+      const badge = k.status === "active" ? '<span class="pill-ok">啟用中</span>' : '<span class="pill-gray">已撤銷</span>';
+      const ops = canEdit && k.status === "active"
+        ? `<button class="btn-edit-soft me-1" onclick="editKeyLimit(${k.key_id}, ${k.monthly_limit})">改上限</button>
+           <button class="btn-del-soft" onclick="revokeKey(${k.key_id})">撤銷</button>` : '<span class="text-muted small">-</span>';
+      tbody.innerHTML += `<tr><td class="fw-bold">#${k.key_id}</td><td>${esc(k.key_name)}</td><td><code>${esc(k.key_prefix)}...</code></td><td>$${Number(k.monthly_limit).toFixed(2)}</td><td>${badge}</td><td>${ops}</td></tr>`;
+    }
+  }
+
+  function renderLogsTable() {
+    const fModel = document.getElementById("filterModel").value;
+    const fStatus = document.getElementById("filterStatus").value;
+    const tbody = document.getElementById("logsTbody");
+    tbody.innerHTML = "";
+    for (let i = 0; i < appData.usage_logs.length; i++) {
+      const l = appData.usage_logs[i];
+      if (fModel && String(l.model_id) !== fModel) continue;
+      if (fStatus && String(l.status_code) !== fStatus) continue;
+      const badge = Number(l.status_code) === 200 ? '<span class="pill-ok">200 成功</span>' : `<span class="pill-err">${l.status_code} 阻斷</span>`;
+      tbody.innerHTML += `<tr><td class="fw-bold">#${l.log_id}</td><td>#${l.key_id}</td><td>${esc(getModelCode(l.model_id))}</td><td>${Number(l.input_tokens).toLocaleString()} / ${Number(l.output_tokens).toLocaleString()}</td><td>$${Number(l.total_cost).toFixed(4)}</td><td>${badge}</td><td>${esc(String(l.created_at).slice(0, 16))}</td></tr>`;
+    }
+  }
+
+  function renderModelsTable() {
+    const tbody = document.getElementById("modelsTbody");
+    tbody.innerHTML = "";
+    const isAdmin = currentUser.role === "admin";
+    for (let i = 0; i < appData.ai_models.length; i++) {
+      const m = appData.ai_models[i];
+      const active = Number(m.is_active) === 1;
+      const ops = isAdmin ? `<button class="btn-edit-soft" onclick="editModel(${m.model_id}, ${m.input_price_per_1m}, ${m.output_price_per_1m}, ${m.is_active})">編輯</button>` : '<span class="text-muted small">唯讀</span>';
+      tbody.innerHTML += `<tr><td class="fw-bold">#${m.model_id}</td><td>${esc(m.model_code)}</td><td>${esc(m.provider)}</td><td>$${Number(m.input_price_per_1m).toFixed(4)}</td><td>$${Number(m.output_price_per_1m).toFixed(4)}</td><td>${active ? '<span class="pill-ok">啟用</span>' : '<span class="pill-gray">停用</span>'}</td><td>${ops}</td></tr>`;
+    }
+  }
+
+  function renderUsersTable() {
+    const tbody = document.getElementById("usersTbody");
+    tbody.innerHTML = "";
+    const isAdmin = currentUser.role === "admin";
+    for (let i = 0; i < appData.users.length; i++) {
+      const u = appData.users[i];
+      const ops = isAdmin
+        ? `<button class="btn-edit-soft me-1" onclick="changeRole(${u.user_id}, '${esc(u.role)}')">改角色</button><button class="btn-del-soft" onclick="delUser(${u.user_id})">刪除</button>`
+        : '<span class="text-muted small">唯讀</span>';
+      tbody.innerHTML += `<tr><td class="fw-bold">#${u.user_id}</td><td>${esc(u.username)}</td><td>${esc(u.email)}</td><td><span class="role-pill">${esc(u.role)}</span></td><td>${ops}</td></tr>`;
+    }
+  }
+
+  // ---------- 操作事件 ----------
+  async function createKey() {
+    const res = await callGAS({ action: "createKey", created_by: currentUser.user_id, key_name: document.getElementById("newKeyName").value, monthly_limit: document.getElementById("newKeyLimit").value });
+    if (res.status === "ok") {
+      const box = document.getElementById("newKeyAlert");
+      box.style.display = "block";
+      box.innerHTML = `<strong>${esc(res.message)}</strong><br>完整金鑰：<code>${esc(res.plain_key)}</code>`;
+      refreshData();
+    } else alert(res.message);
+  }
+  async function editKeyLimit(keyId, oldVal) {
+    const val = prompt("輸入新的單月預算上限 (USD)：", oldVal); if (!val) return;
+    const res = await callGAS({ action: "updateKeyLimit", key_id: keyId, monthly_limit: val });
+    alert(res.message); refreshData();
+  }
+  async function revokeKey(keyId) {
+    if (!confirm("確定要撤銷此金鑰？")) return;
+    const res = await callGAS({ action: "revokeKey", key_id: keyId });
+    alert(res.message); refreshData();
+  }
+  async function sendMockCall() {
+    if(!currentUser||currentUser.role==="viewer")return; if(["pgIn","pgOut"].some(id=>{const v=document.getElementById(id).value;return v===""||!Number.isSafeInteger(Number(v))||Number(v)<0;})){alert("Token 必須為非負整數");return;} const btn = document.getElementById("btnPgCall"); btn.disabled = true;
+    const res = await callGAS({ action: "simulateCall", key_id: document.getElementById("pgKey").value, model_id: document.getElementById("pgModel").value, input_tokens: document.getElementById("pgIn").value, output_tokens: document.getElementById("pgOut").value });
+    btn.disabled = currentUser?.role === "viewer";
+    const box = document.getElementById("pgResult");
+    box.style.display = "block";
+    box.innerText = `[HTTP ${res.code || "ERR"}] ${esc(res.message)}（本次費用：$${res.cost || 0}）`;
+    refreshData();
+  }
+  async function doTopup(amount) {
+    const res = await callGAS({ action: "topup", amount: amount });
+    alert(res.message); refreshData();
+  }
+  async function addModel() {
+    const res = await callGAS({ action: "addModel", model_code: document.getElementById("newModelCode").value, provider: document.getElementById("newModelProv").value, input_price_per_1m: document.getElementById("newModelIn").value, output_price_per_1m: document.getElementById("newModelOut").value });
+    alert(res.message); if (res.status === "ok") refreshData();
+  }
+  async function editModel(id, oldIn, oldOut, oldActive) {
+    const inP = prompt("Input 單價 ($/1M)：", oldIn); if (inP === null) return;
+    const outP = prompt("Output 單價 ($/1M)：", oldOut); if (outP === null) return;
+    const act = prompt("是否啟用（1=啟用, 0=停用）：", oldActive); if (act === null) return;
+    const res = await callGAS({ action: "updateModel", model_id: id, input_price_per_1m: inP, output_price_per_1m: outP, is_active: act });
+    alert(res.message); refreshData();
+  }
+  async function addUser() {
+    const res = await callGAS({ action: "addUser", username: document.getElementById("newUserName").value, email: document.getElementById("newUserEmail").value, role: document.getElementById("newUserRole").value, password: document.getElementById("newUserPwd").value });
+    alert(res.message); if (res.status === "ok") refreshData();
+  }
+  async function changeRole(uid, oldRole) {
+    const r = prompt("輸入新角色 (admin / developer / viewer)：", oldRole); if (!r) return;
+    const res = await callGAS({ action: "updateUserRole", user_id: uid, role: r });
+    alert(res.message); refreshData();
+  }
+  async function delUser(uid) {
+    if (!confirm("確定刪除此成員？")) return;
+    const res = await callGAS({ action: "deleteUser", user_id: uid });
+    alert(res.message); refreshData();
+  }
+  function exportLogsCSV() {
+    let csv = "\uFEFFlog_id,key_id,model_code,input_tokens,output_tokens,total_cost,status_code,created_at\n";
+    for (let i = 0; i < appData.usage_logs.length; i++) {
+      const l = appData.usage_logs[i];
+      csv += `${l.log_id},${l.key_id},${esc(getModelCode(l.model_id))},${l.input_tokens},${l.output_tokens},${l.total_cost},${l.status_code},${l.created_at}\n`;
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+    a.download = "usage_logs_export.csv";
+    a.click();
+  }
+
+  // ---------- Gemini AI 解析 ----------
+  function setAiPrompt(txt) { document.getElementById("aiQuestion").value = txt; }
+  async function askGemini() {
+    const btn = document.getElementById("btnAI"), out = document.getElementById("aiOutput");
+    btn.disabled = true; out.innerText = "Gemini 正在解析 Google Sheets 即時數據，請稍候...";
+    const res = await callGAS({ action: "analyzeAI", question: document.getElementById("aiQuestion").value });
+    btn.disabled = false;
+    out.innerText = res.status === "ok" ? res.analysis : "解析失敗：" + res.message;
+  }
+
+  // ---------- Modal 登入與註冊 ----------
+  function switchAuthTab(tab) {
+    document.getElementById("loginForm").style.display = tab === "login" ? "block" : "none";
+    document.getElementById("registerForm").style.display = tab === "register" ? "block" : "none";
+    const lBtn = document.getElementById("tabLoginBtn"), rBtn = document.getElementById("tabRegBtn");
+    if (tab === "login") {
+      lBtn.classList.add("active"); lBtn.style.background = "#5368d5"; lBtn.classList.remove("text-dark");
+      rBtn.classList.remove("active"); rBtn.style.background = ""; rBtn.classList.add("text-dark");
+    } else {
+      rBtn.classList.add("active"); rBtn.style.background = "#5368d5"; rBtn.classList.remove("text-dark");
+      lBtn.classList.remove("active"); lBtn.style.background = ""; lBtn.classList.add("text-dark");
+    }
+    document.getElementById("authMsg").innerText = "";
+  }
+  async function doLogin() {
+    document.getElementById("authMsg").innerText = "驗證中...";
+    if(!document.getElementById("loginEmail").value.trim()||!document.getElementById("loginPwd").value){document.getElementById("authMsg").textContent="請輸入帳號與密碼";return;}
+    const res = await callGAS({ action: "login", email: document.getElementById("loginEmail").value, password: document.getElementById("loginPwd").value });
+    if (res.status === "ok") {
+      if(!res.session_token){document.getElementById("authMsg").textContent="請先部署新版 Code.gs";return;} sessionToken=res.session_token; demoMode=false; currentUser = res.user;
+      openWorkspace();
+      refreshData();
+    } else document.getElementById("authMsg").innerText = res.message;
+  }
+  async function doRegister() {
+    document.getElementById("authMsg").innerText = "建立中...";
+    const res = await callGAS({ action: "registerOrg", org_name: document.getElementById("regOrg").value, username: document.getElementById("regName").value, email: document.getElementById("regEmail").value, password: document.getElementById("regPwd").value });
+    alert(res.message);
+    if (res.status === "ok") switchAuthTab("login");
+  }
+
+  // 登入後才載入資料
+  const sample = {"organizations": [{"org_id": 1.0, "org_name": "示範工作區 1", "balance": "=SUMIF(transactions!B:B, A2, transactions!D:D)", "low_balance_threshold": 5.0, "created_at": "2026-11-01T09:00:00"}, {"org_id": 2.0, "org_name": "示範工作區 2", "balance": "=SUMIF(transactions!B:B, A3, transactions!D:D)", "low_balance_threshold": 5.0, "created_at": "2026-11-02T13:00:00"}, {"org_id": 3.0, "org_name": "示範工作區 3", "balance": "=SUMIF(transactions!B:B, A4, transactions!D:D)", "low_balance_threshold": 5.0, "created_at": "2026-11-18T15:50:00"}, {"org_id": 4.0, "org_name": "示範工作區 4", "balance": "=SUMIF(transactions!B:B, A5, transactions!D:D)", "low_balance_threshold": 5.0, "created_at": "2026-11-19T08:50:00"}, {"org_id": 5.0, "org_name": "示範工作區 5", "balance": "=SUMIF(transactions!B:B, A6, transactions!D:D)", "low_balance_threshold": 5.0, "created_at": "2026-11-19T09:30:00"}, {"org_id": 6.0, "org_name": "示範工作區 6", "balance": "=SUMIF(transactions!B:B, A7, transactions!D:D)", "low_balance_threshold": 10.0, "created_at": "2026-11-19T10:15:00"}, {"org_id": 7.0, "org_name": "示範工作區 7", "balance": "=SUMIF(transactions!B:B, A8, transactions!D:D)", "low_balance_threshold": 5.0, "created_at": "2026-11-19T11:00:00"}, {"org_id": 8.0, "org_name": "示範工作區 8", "balance": "=SUMIF(transactions!B:B, A9, transactions!D:D)", "low_balance_threshold": 8.0, "created_at": "2026-11-19T13:20:00"}, {"org_id": 9.0, "org_name": "示範工作區 9", "balance": "=SUMIF(transactions!B:B, A10, transactions!D:D)", "low_balance_threshold": 5.0, "created_at": "2026-11-19T14:40:00"}, {"org_id": 10.0, "org_name": "示範工作區 10", "balance": "=SUMIF(transactions!B:B, A11, transactions!D:D)", "low_balance_threshold": 10.0, "created_at": "2026-11-19T16:00:00"}, {"org_id": 11.0, "org_name": "示範工作區 11", "balance": "=SUMIF(transactions!B:B, A12, transactions!D:D)", "low_balance_threshold": 15.0, "created_at": "2026-11-20T08:45:00"}, {"org_id": 12.0, "org_name": "示範工作區 12", "balance": "=SUMIF(transactions!B:B, A13, transactions!D:D)", "low_balance_threshold": 20.0, "created_at": "2026-11-20T09:30:00"}, {"org_id": 13.0, "org_name": "示範工作區 13", "balance": "=SUMIF(transactions!B:B, A14, transactions!D:D)", "low_balance_threshold": 5.0, "created_at": "2026-11-20T10:20:00"}, {"org_id": 14.0, "org_name": "示範工作區 14", "balance": "=SUMIF(transactions!B:B, A15, transactions!D:D)", "low_balance_threshold": 5.0, "created_at": "2026-11-20T11:50:00"}, {"org_id": 15.0, "org_name": "示範工作區 15", "balance": "=SUMIF(transactions!B:B, A16, transactions!D:D)", "low_balance_threshold": 10.0, "created_at": "2026-11-20T14:10:00"}, {"org_id": 16.0, "org_name": "示範工作區 16", "balance": "=SUMIF(transactions!B:B, A17, transactions!D:D)", "low_balance_threshold": 8.0, "created_at": "2026-11-20T15:30:00"}, {"org_id": 17.0, "org_name": "示範工作區 17", "balance": "=SUMIF(transactions!B:B, A18, transactions!D:D)", "low_balance_threshold": 10.0, "created_at": "2026-11-21T09:00:00"}, {"org_id": 18.0, "org_name": "示範工作區 18", "balance": "=SUMIF(transactions!B:B, A19, transactions!D:D)", "low_balance_threshold": 12.0, "created_at": "2026-11-21T10:30:00"}, {"org_id": 19.0, "org_name": "示範工作區 19", "balance": "=SUMIF(transactions!B:B, A20, transactions!D:D)", "low_balance_threshold": 5.0, "created_at": "2026-11-21T13:15:00"}, {"org_id": 20.0, "org_name": "示範工作區 20", "balance": "=SUMIF(transactions!B:B, A21, transactions!D:D)", "low_balance_threshold": 5.0, "created_at": "2026-11-21T15:00:00"}, {"org_id": 21.0, "org_name": "示範工作區 21", "balance": "=SUMIF(transactions!B:B, A22, transactions!D:D)", "low_balance_threshold": 10.0, "created_at": "2026-11-22T09:20:00"}, {"org_id": 22.0, "org_name": "示範工作區 22", "balance": "=SUMIF(transactions!B:B, A23, transactions!D:D)", "low_balance_threshold": 5.0, "created_at": "2026-11-22T11:10:00"}, {"org_id": 23.0, "org_name": "示範工作區 23", "balance": "=SUMIF(transactions!B:B, A24, transactions!D:D)", "low_balance_threshold": 8.0, "created_at": "2026-11-22T14:00:00"}, {"org_id": 24.0, "org_name": "示範工作區 24", "balance": "=SUMIF(transactions!B:B, A25, transactions!D:D)", "low_balance_threshold": 5.0, "created_at": "2026-11-22T16:30:00"}, {"org_id": 25.0, "org_name": "示範工作區 25", "balance": "=SUMIF(transactions!B:B, A26, transactions!D:D)", "low_balance_threshold": 10.0, "created_at": "2026-11-23T09:10:00"}, {"org_id": 26.0, "org_name": "示範工作區 26", "balance": "=SUMIF(transactions!B:B, A27, transactions!D:D)", "low_balance_threshold": 8.0, "created_at": "2026-11-23T11:40:00"}, {"org_id": 27.0, "org_name": "示範工作區 27", "balance": "=SUMIF(transactions!B:B, A28, transactions!D:D)", "low_balance_threshold": 5.0, "created_at": "2026-11-23T14:25:00"}, {"org_id": 28.0, "org_name": "示範工作區 28", "balance": "=SUMIF(transactions!B:B, A29, transactions!D:D)", "low_balance_threshold": 5.0, "created_at": "2026-11-24T09:50:00"}, {"org_id": 29.0, "org_name": "示範工作區 29", "balance": "=SUMIF(transactions!B:B, A30, transactions!D:D)", "low_balance_threshold": 6.0, "created_at": "2026-11-24T13:30:00"}, {"org_id": 30.0, "org_name": "示範工作區 30", "balance": "=SUMIF(transactions!B:B, A31, transactions!D:D)", "low_balance_threshold": 10.0, "created_at": "2026-11-25T09:00:00"}], "users": [{"user_id": 1.0, "org_id": 1.0, "username": "示範成員 1", "email": "demo1@example.com", "role": "admin", "created_at": "2026-11-01T09:01:00"}, {"user_id": 2.0, "org_id": 1.0, "username": "示範成員 2", "email": "demo2@example.com", "role": "developer", "created_at": "2026-11-01T09:15:00"}, {"user_id": 3.0, "org_id": 1.0, "username": "示範成員 3", "email": "demo3@example.com", "role": "viewer", "created_at": "2026-11-02T10:00:00"}, {"user_id": 4.0, "org_id": 2.0, "username": "示範成員 4", "email": "demo4@example.com", "role": "admin", "created_at": "2026-11-02T13:01:00"}, {"user_id": 5.0, "org_id": 2.0, "username": "示範成員 5", "email": "demo5@example.com", "role": "developer", "created_at": "2026-11-03T14:20:00"}, {"user_id": 6.0, "org_id": 3.0, "username": "示範成員 6", "email": "demo6@example.com", "role": "admin", "created_at": "2026-11-18T15:52:00"}, {"user_id": 7.0, "org_id": 3.0, "username": "示範成員 7", "email": "demo7@example.com", "role": "developer", "created_at": "2026-11-18T15:55:00"}, {"user_id": 8.0, "org_id": 4.0, "username": "示範成員 8", "email": "demo8@example.com", "role": "admin", "created_at": "2026-11-19T08:55:00"}, {"user_id": 9.0, "org_id": 5.0, "username": "示範成員 9", "email": "demo9@example.com", "role": "admin", "created_at": "2026-11-19T09:35:00"}, {"user_id": 10.0, "org_id": 6.0, "username": "示範成員 10", "email": "demo10@example.com", "role": "admin", "created_at": "2026-11-19T10:20:00"}, {"user_id": 11.0, "org_id": 7.0, "username": "示範成員 11", "email": "demo11@example.com", "role": "admin", "created_at": "2026-11-19T11:05:00"}, {"user_id": 12.0, "org_id": 8.0, "username": "示範成員 12", "email": "demo12@example.com", "role": "admin", "created_at": "2026-11-19T13:25:00"}, {"user_id": 13.0, "org_id": 9.0, "username": "示範成員 13", "email": "demo13@example.com", "role": "admin", "created_at": "2026-11-19T14:45:00"}, {"user_id": 14.0, "org_id": 10.0, "username": "示範成員 14", "email": "demo14@example.com", "role": "admin", "created_at": "2026-11-19T16:05:00"}, {"user_id": 15.0, "org_id": 11.0, "username": "示範成員 15", "email": "demo15@example.com", "role": "admin", "created_at": "2026-11-20T08:50:00"}, {"user_id": 16.0, "org_id": 12.0, "username": "示範成員 16", "email": "demo16@example.com", "role": "admin", "created_at": "2026-11-20T09:35:00"}, {"user_id": 17.0, "org_id": 13.0, "username": "示範成員 17", "email": "demo17@example.com", "role": "admin", "created_at": "2026-11-20T10:25:00"}, {"user_id": 18.0, "org_id": 14.0, "username": "示範成員 18", "email": "demo18@example.com", "role": "admin", "created_at": "2026-11-20T11:55:00"}, {"user_id": 19.0, "org_id": 15.0, "username": "示範成員 19", "email": "demo19@example.com", "role": "developer", "created_at": "2026-11-20T14:15:00"}, {"user_id": 20.0, "org_id": 16.0, "username": "示範成員 20", "email": "demo20@example.com", "role": "developer", "created_at": "2026-11-20T15:35:00"}, {"user_id": 21.0, "org_id": 17.0, "username": "示範成員 21", "email": "demo21@example.com", "role": "developer", "created_at": "2026-11-21T09:05:00"}, {"user_id": 22.0, "org_id": 18.0, "username": "示範成員 22", "email": "demo22@example.com", "role": "developer", "created_at": "2026-11-21T10:35:00"}, {"user_id": 23.0, "org_id": 19.0, "username": "示範成員 23", "email": "demo23@example.com", "role": "developer", "created_at": "2026-11-21T13:20:00"}, {"user_id": 24.0, "org_id": 20.0, "username": "示範成員 24", "email": "demo24@example.com", "role": "developer", "created_at": "2026-11-21T15:05:00"}, {"user_id": 25.0, "org_id": 21.0, "username": "示範成員 25", "email": "demo25@example.com", "role": "viewer", "created_at": "2026-11-22T09:25:00"}, {"user_id": 26.0, "org_id": 22.0, "username": "示範成員 26", "email": "demo26@example.com", "role": "viewer", "created_at": "2026-11-22T11:15:00"}, {"user_id": 27.0, "org_id": 23.0, "username": "示範成員 27", "email": "demo27@example.com", "role": "admin", "created_at": "2026-11-22T14:05:00"}, {"user_id": 28.0, "org_id": 24.0, "username": "示範成員 28", "email": "demo28@example.com", "role": "developer", "created_at": "2026-11-22T16:35:00"}, {"user_id": 29.0, "org_id": 25.0, "username": "示範成員 29", "email": "demo29@example.com", "role": "admin", "created_at": "2026-11-23T09:15:00"}, {"user_id": 30.0, "org_id": 26.0, "username": "示範成員 30", "email": "demo30@example.com", "role": "developer", "created_at": "2026-11-23T11:45:00"}, {"user_id": 31.0, "org_id": 1.0, "username": "示範成員 31", "email": "demo31@example.com", "role": "developer", "created_at": "2026-11-26T11:43:06"}], "api_keys": [{"key_id": 1.0, "org_id": 1.0, "created_by": 2.0, "key_name": "線上客服機器人", "key_prefix": "sk-proj-8a9b", "monthly_limit": 10.0, "status": "active", "created_at": "2026-11-01T09:30:00"}, {"key_id": 2.0, "org_id": 1.0, "created_by": 2.0, "key_name": "程式碼審查助手", "key_prefix": "sk-proj-3c4d", "monthly_limit": 5.0, "status": "active", "created_at": "2026-11-03T11:00:00"}, {"key_id": 3.0, "org_id": 2.0, "created_by": 4.0, "key_name": "專題測試主金鑰", "key_prefix": "sk-proj-7e2f", "monthly_limit": 8.0, "status": "active", "created_at": "2026-11-02T13:10:00"}, {"key_id": 4.0, "org_id": 2.0, "created_by": 5.0, "key_name": "舊版測試金鑰（已撤銷）", "key_prefix": "sk-proj-1a0b", "monthly_limit": 2.0, "status": "revoked", "created_at": "2026-11-03T15:00:00"}, {"key_id": 5.0, "org_id": 3.0, "created_by": 7.0, "key_name": "智慧文件摘要引擎", "key_prefix": "sk-proj-5f6a", "monthly_limit": 15.0, "status": "active", "created_at": "2026-11-18T16:05:00"}, {"key_id": 6.0, "org_id": 3.0, "created_by": 7.0, "key_name": "多語系翻譯服務", "key_prefix": "sk-proj-9d4e", "monthly_limit": 8.0, "status": "active", "created_at": "2026-11-19T10:00:00"}, {"key_id": 7.0, "org_id": 4.0, "created_by": 8.0, "key_name": "行銷文案生成器", "key_prefix": "sk-proj-2b7c", "monthly_limit": 12.0, "status": "active", "created_at": "2026-11-19T09:10:00"}, {"key_id": 8.0, "org_id": 5.0, "created_by": 9.0, "key_name": "雲端客服分流金鑰", "key_prefix": "sk-proj-8c1d", "monthly_limit": 12.0, "status": "active", "created_at": "2026-11-19T09:40:00"}, {"key_id": 9.0, "org_id": 6.0, "created_by": 10.0, "key_name": "論文檢索助理金鑰", "key_prefix": "sk-proj-9e2a", "monthly_limit": 20.0, "status": "active", "created_at": "2026-11-19T10:25:00"}, {"key_id": 10.0, "org_id": 7.0, "created_by": 11.0, "key_name": "報表自動解讀金鑰", "key_prefix": "sk-proj-0f3b", "monthly_limit": 10.0, "status": "active", "created_at": "2026-11-19T11:10:00"}, {"key_id": 11.0, "org_id": 8.0, "created_by": 12.0, "key_name": "單元測試生成金鑰", "key_prefix": "sk-proj-1a4c", "monthly_limit": 15.0, "status": "active", "created_at": "2026-11-19T13:30:00"}, {"key_id": 12.0, "org_id": 9.0, "created_by": 13.0, "key_name": "社群貼文企劃金鑰", "key_prefix": "sk-proj-2b5d", "monthly_limit": 8.0, "status": "active", "created_at": "2026-11-19T14:50:00"}, {"key_id": 13.0, "org_id": 10.0, "created_by": 14.0, "key_name": "商品分類標註金鑰", "key_prefix": "sk-proj-3c6e", "monthly_limit": 18.0, "status": "active", "created_at": "2026-11-19T16:10:00"}, {"key_id": 14.0, "org_id": 11.0, "created_by": 15.0, "key_name": "病歷摘要匿名化金鑰", "key_prefix": "sk-proj-4d7f", "monthly_limit": 25.0, "status": "active", "created_at": "2026-11-20T08:55:00"}, {"key_id": 15.0, "org_id": 12.0, "created_by": 16.0, "key_name": "財報風險偵測金鑰", "key_prefix": "sk-proj-5e8a", "monthly_limit": 30.0, "status": "active", "created_at": "2026-11-20T09:40:00"}, {"key_id": 16.0, "org_id": 13.0, "created_by": 17.0, "key_name": "異常日誌診斷金鑰", "key_prefix": "sk-proj-6f9b", "monthly_limit": 10.0, "status": "active", "created_at": "2026-11-20T10:30:00"}, {"key_id": 17.0, "org_id": 14.0, "created_by": 18.0, "key_name": "線上題庫出題金鑰", "key_prefix": "sk-proj-7a0c", "monthly_limit": 12.0, "status": "active", "created_at": "2026-11-20T12:00:00"}, {"key_id": 18.0, "org_id": 15.0, "created_by": 19.0, "key_name": "配送路線建議金鑰", "key_prefix": "sk-proj-8b1d", "monthly_limit": 15.0, "status": "active", "created_at": "2026-11-20T14:20:00"}, {"key_id": 19.0, "org_id": 16.0, "created_by": 20.0, "key_name": "NPC 對話劇本金鑰", "key_prefix": "sk-proj-9c2e", "monthly_limit": 10.0, "status": "active", "created_at": "2026-11-20T15:40:00"}, {"key_id": 20.0, "org_id": 17.0, "created_by": 21.0, "key_name": "產線良率分析金鑰", "key_prefix": "sk-proj-0d3f", "monthly_limit": 20.0, "status": "active", "created_at": "2026-11-21T09:10:00"}, {"key_id": 21.0, "org_id": 18.0, "created_by": 22.0, "key_name": "弱點修補建議金鑰", "key_prefix": "sk-proj-1e4a", "monthly_limit": 18.0, "status": "active", "created_at": "2026-11-21T10:40:00"}, {"key_id": 22.0, "org_id": 19.0, "created_by": 23.0, "key_name": "廣告受眾文案金鑰", "key_prefix": "sk-proj-2f5b", "monthly_limit": 8.0, "status": "active", "created_at": "2026-11-21T13:25:00"}, {"key_id": 23.0, "org_id": 20.0, "created_by": 24.0, "key_name": "簡報大綱助理金鑰", "key_prefix": "sk-proj-3a6c", "monthly_limit": 6.0, "status": "revoked", "created_at": "2026-11-21T15:10:00"}, {"key_id": 24.0, "org_id": 23.0, "created_by": 27.0, "key_name": "影片字幕翻譯金鑰", "key_prefix": "sk-proj-4b7d", "monthly_limit": 15.0, "status": "active", "created_at": "2026-11-22T14:10:00"}, {"key_id": 25.0, "org_id": 24.0, "created_by": 28.0, "key_name": "履歷重點篩選金鑰", "key_prefix": "sk-proj-5c8e", "monthly_limit": 10.0, "status": "active", "created_at": "2026-11-22T16:40:00"}, {"key_id": 26.0, "org_id": 25.0, "created_by": 29.0, "key_name": "跨境多語客服金鑰", "key_prefix": "sk-proj-6d9f", "monthly_limit": 20.0, "status": "active", "created_at": "2026-11-23T09:20:00"}, {"key_id": 27.0, "org_id": 26.0, "created_by": 30.0, "key_name": "視覺標註輔助金鑰", "key_prefix": "sk-proj-7e0a", "monthly_limit": 12.0, "status": "active", "created_at": "2026-11-23T11:50:00"}, {"key_id": 28.0, "org_id": 1.0, "created_by": 2.0, "key_name": "備援測試金鑰（已撤銷）", "key_prefix": "sk-proj-8f1b", "monthly_limit": 3.0, "status": "revoked", "created_at": "2026-11-23T15:00:00"}, {"key_id": 29.0, "org_id": 3.0, "created_by": 7.0, "key_name": "內部知識庫問答金鑰", "key_prefix": "sk-proj-9a2c", "monthly_limit": 12.0, "status": "active", "created_at": "2026-11-24T10:00:00"}, {"key_id": 30.0, "org_id": 4.0, "created_by": 8.0, "key_name": "社群短影音腳本金鑰", "key_prefix": "sk-proj-0b3d", "monthly_limit": 10.0, "status": "active", "created_at": "2026-11-25T09:30:00"}, {"key_id": 31.0, "org_id": 1.0, "created_by": 1.0, "key_name": null, "key_prefix": "sk-proj-c17a", "monthly_limit": 10.0, "status": "active", "created_at": "2026-12-03T09:41:37"}], "ai_models": [{"model_id": 1.0, "model_code": "gemini-2.5-flash", "provider": "Google", "input_price_per_1m": 0.15, "output_price_per_1m": 0.6, "is_active": 1.0}, {"model_id": 2.0, "model_code": "gemini-2.5-pro", "provider": "Google", "input_price_per_1m": 1.25, "output_price_per_1m": 10.0, "is_active": 1.0}, {"model_id": 3.0, "model_code": "gpt-4o", "provider": "OpenAI", "input_price_per_1m": 2.5, "output_price_per_1m": 10.0, "is_active": 1.0}, {"model_id": 4.0, "model_code": "claude-3.5-sonnet", "provider": "Anthropic", "input_price_per_1m": 3.0, "output_price_per_1m": 15.0, "is_active": 1.0}, {"model_id": 5.0, "model_code": "gpt-3.5-turbo", "provider": "OpenAI", "input_price_per_1m": 0.5, "output_price_per_1m": 1.5, "is_active": 0.0}, {"model_id": 6.0, "model_code": "gemini-2.5-flash-lite", "provider": "Google", "input_price_per_1m": 0.075, "output_price_per_1m": 0.3, "is_active": 1.0}, {"model_id": 7.0, "model_code": "gemini-2.0-flash", "provider": "Google", "input_price_per_1m": 0.1, "output_price_per_1m": 0.4, "is_active": 1.0}, {"model_id": 8.0, "model_code": "gemini-1.5-pro", "provider": "Google", "input_price_per_1m": 1.25, "output_price_per_1m": 5.0, "is_active": 0.0}, {"model_id": 9.0, "model_code": "gpt-4o-mini", "provider": "OpenAI", "input_price_per_1m": 0.15, "output_price_per_1m": 0.6, "is_active": 1.0}, {"model_id": 10.0, "model_code": "gpt-4.1", "provider": "OpenAI", "input_price_per_1m": 2.0, "output_price_per_1m": 8.0, "is_active": 1.0}, {"model_id": 11.0, "model_code": "gpt-4.1-mini", "provider": "OpenAI", "input_price_per_1m": 0.4, "output_price_per_1m": 1.6, "is_active": 1.0}, {"model_id": 12.0, "model_code": "gpt-4.1-nano", "provider": "OpenAI", "input_price_per_1m": 0.1, "output_price_per_1m": 0.4, "is_active": 1.0}, {"model_id": 13.0, "model_code": "o3-mini", "provider": "OpenAI", "input_price_per_1m": 1.1, "output_price_per_1m": 4.4, "is_active": 1.0}, {"model_id": 14.0, "model_code": "o1", "provider": "OpenAI", "input_price_per_1m": 15.0, "output_price_per_1m": 60.0, "is_active": 1.0}, {"model_id": 15.0, "model_code": "claude-3.7-sonnet", "provider": "Anthropic", "input_price_per_1m": 3.0, "output_price_per_1m": 15.0, "is_active": 1.0}, {"model_id": 16.0, "model_code": "claude-3.5-haiku", "provider": "Anthropic", "input_price_per_1m": 0.8, "output_price_per_1m": 4.0, "is_active": 1.0}, {"model_id": 17.0, "model_code": "claude-3-opus", "provider": "Anthropic", "input_price_per_1m": 15.0, "output_price_per_1m": 75.0, "is_active": 0.0}, {"model_id": 18.0, "model_code": "llama-3.3-70b", "provider": "Meta", "input_price_per_1m": 0.59, "output_price_per_1m": 0.79, "is_active": 1.0}, {"model_id": 19.0, "model_code": "llama-3.1-405b", "provider": "Meta", "input_price_per_1m": 2.7, "output_price_per_1m": 2.7, "is_active": 1.0}, {"model_id": 20.0, "model_code": "llama-3.1-8b", "provider": "Meta", "input_price_per_1m": 0.05, "output_price_per_1m": 0.08, "is_active": 1.0}, {"model_id": 21.0, "model_code": "mistral-large-2", "provider": "Mistral", "input_price_per_1m": 2.0, "output_price_per_1m": 6.0, "is_active": 1.0}, {"model_id": 22.0, "model_code": "mistral-small-3", "provider": "Mistral", "input_price_per_1m": 0.2, "output_price_per_1m": 0.6, "is_active": 1.0}, {"model_id": 23.0, "model_code": "codestral-latest", "provider": "Mistral", "input_price_per_1m": 0.3, "output_price_per_1m": 0.9, "is_active": 1.0}, {"model_id": 24.0, "model_code": "deepseek-chat-v3", "provider": "DeepSeek", "input_price_per_1m": 0.27, "output_price_per_1m": 1.1, "is_active": 1.0}, {"model_id": 25.0, "model_code": "deepseek-reasoner-r1", "provider": "DeepSeek", "input_price_per_1m": 0.55, "output_price_per_1m": 2.19, "is_active": 1.0}, {"model_id": 26.0, "model_code": "qwen-2.5-72b", "provider": "Alibaba", "input_price_per_1m": 0.35, "output_price_per_1m": 1.2, "is_active": 1.0}, {"model_id": 27.0, "model_code": "qwen-2.5-coder-32b", "provider": "Alibaba", "input_price_per_1m": 0.2, "output_price_per_1m": 0.6, "is_active": 1.0}, {"model_id": 28.0, "model_code": "grok-2-latest", "provider": "xAI", "input_price_per_1m": 2.0, "output_price_per_1m": 10.0, "is_active": 1.0}, {"model_id": 29.0, "model_code": "command-r-plus", "provider": "Cohere", "input_price_per_1m": 2.5, "output_price_per_1m": 10.0, "is_active": 1.0}, {"model_id": 30.0, "model_code": "command-r", "provider": "Cohere", "input_price_per_1m": 0.15, "output_price_per_1m": 0.6, "is_active": 0.0}], "usage_logs": [{"log_id": 1.0, "org_id": 1.0, "key_id": 1.0, "model_id": 1.0, "input_tokens": 120000.0, "output_tokens": 45000.0, "total_cost": "=IF(H2=200, (E2/1000000)*VLOOKUP(D2, ai_models!A:F, 4, FALSE) + (F2/1000000)*VLOOKUP(D2, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 620.0, "created_at": "2026-11-05T10:12:00"}, {"log_id": 2.0, "org_id": 1.0, "key_id": 1.0, "model_id": 3.0, "input_tokens": 250000.0, "output_tokens": 80000.0, "total_cost": "=IF(H3=200, (E3/1000000)*VLOOKUP(D3, ai_models!A:F, 4, FALSE) + (F3/1000000)*VLOOKUP(D3, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 1450.0, "created_at": "2026-11-08T14:30:00"}, {"log_id": 3.0, "org_id": 1.0, "key_id": 2.0, "model_id": 4.0, "input_tokens": 300000.0, "output_tokens": 120000.0, "total_cost": "=IF(H4=200, (E4/1000000)*VLOOKUP(D4, ai_models!A:F, 4, FALSE) + (F4/1000000)*VLOOKUP(D4, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 1890.0, "created_at": "2026-11-12T16:45:00"}, {"log_id": 4.0, "org_id": 1.0, "key_id": 2.0, "model_id": 2.0, "input_tokens": 400000.0, "output_tokens": 150000.0, "total_cost": "=IF(H5=200, (E5/1000000)*VLOOKUP(D5, ai_models!A:F, 4, FALSE) + (F5/1000000)*VLOOKUP(D5, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 1620.0, "created_at": "2026-11-15T11:20:00"}, {"log_id": 5.0, "org_id": 1.0, "key_id": 1.0, "model_id": 1.0, "input_tokens": 500000.0, "output_tokens": 200000.0, "total_cost": "=IF(H6=200, (E6/1000000)*VLOOKUP(D6, ai_models!A:F, 4, FALSE) + (F6/1000000)*VLOOKUP(D6, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 780.0, "created_at": "2026-11-18T09:50:00"}, {"log_id": 6.0, "org_id": 1.0, "key_id": 2.0, "model_id": 4.0, "input_tokens": 200000.0, "output_tokens": 100000.0, "total_cost": "=IF(H7=200, (E7/1000000)*VLOOKUP(D7, ai_models!A:F, 4, FALSE) + (F7/1000000)*VLOOKUP(D7, ai_models!A:F, 5, FALSE), 0)", "status_code": 429.0, "latency_ms": 45.0, "created_at": "2026-11-18T15:10:00"}, {"log_id": 7.0, "org_id": 2.0, "key_id": 3.0, "model_id": 1.0, "input_tokens": 200000.0, "output_tokens": 100000.0, "total_cost": "=IF(H8=200, (E8/1000000)*VLOOKUP(D8, ai_models!A:F, 4, FALSE) + (F8/1000000)*VLOOKUP(D8, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 540.0, "created_at": "2026-11-06T19:00:00"}, {"log_id": 8.0, "org_id": 2.0, "key_id": 3.0, "model_id": 3.0, "input_tokens": 600000.0, "output_tokens": 250000.0, "total_cost": "=IF(H9=200, (E9/1000000)*VLOOKUP(D9, ai_models!A:F, 4, FALSE) + (F9/1000000)*VLOOKUP(D9, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 2100.0, "created_at": "2026-11-10T21:15:00"}, {"log_id": 9.0, "org_id": 2.0, "key_id": 3.0, "model_id": 2.0, "input_tokens": 400000.0, "output_tokens": 200000.0, "total_cost": "=IF(H10=200, (E10/1000000)*VLOOKUP(D10, ai_models!A:F, 4, FALSE) + (F10/1000000)*VLOOKUP(D10, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 1750.0, "created_at": "2026-11-14T22:40:00"}, {"log_id": 10.0, "org_id": 2.0, "key_id": 3.0, "model_id": 4.0, "input_tokens": 500000.0, "output_tokens": 300000.0, "total_cost": "=IF(H11=200, (E11/1000000)*VLOOKUP(D11, ai_models!A:F, 4, FALSE) + (F11/1000000)*VLOOKUP(D11, ai_models!A:F, 5, FALSE), 0)", "status_code": 402.0, "latency_ms": 38.0, "created_at": "2026-11-17T10:05:00"}, {"log_id": 11.0, "org_id": 1.0, "key_id": 1.0, "model_id": 1.0, "input_tokens": 300000.0, "output_tokens": 100000.0, "total_cost": "=IF(H12=200, (E12/1000000)*VLOOKUP(D12, ai_models!A:F, 4, FALSE) + (F12/1000000)*VLOOKUP(D12, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 690.0, "created_at": "2026-11-19T10:20:00"}, {"log_id": 12.0, "org_id": 1.0, "key_id": 1.0, "model_id": 2.0, "input_tokens": 200000.0, "output_tokens": 80000.0, "total_cost": "=IF(H13=200, (E13/1000000)*VLOOKUP(D13, ai_models!A:F, 4, FALSE) + (F13/1000000)*VLOOKUP(D13, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 1380.0, "created_at": "2026-11-19T14:15:00"}, {"log_id": 13.0, "org_id": 1.0, "key_id": 1.0, "model_id": 3.0, "input_tokens": 150000.0, "output_tokens": 50000.0, "total_cost": "=IF(H14=200, (E14/1000000)*VLOOKUP(D14, ai_models!A:F, 4, FALSE) + (F14/1000000)*VLOOKUP(D14, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 1120.0, "created_at": "2026-11-20T09:30:00"}, {"log_id": 14.0, "org_id": 1.0, "key_id": 1.0, "model_id": 4.0, "input_tokens": 100000.0, "output_tokens": 40000.0, "total_cost": "=IF(H15=200, (E15/1000000)*VLOOKUP(D15, ai_models!A:F, 4, FALSE) + (F15/1000000)*VLOOKUP(D15, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 1540.0, "created_at": "2026-11-21T16:40:00"}, {"log_id": 15.0, "org_id": 2.0, "key_id": 3.0, "model_id": 1.0, "input_tokens": 400000.0, "output_tokens": 150000.0, "total_cost": "=IF(H16=200, (E16/1000000)*VLOOKUP(D16, ai_models!A:F, 4, FALSE) + (F16/1000000)*VLOOKUP(D16, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 720.0, "created_at": "2026-11-19T20:10:00"}, {"log_id": 16.0, "org_id": 2.0, "key_id": 3.0, "model_id": 1.0, "input_tokens": 250000.0, "output_tokens": 100000.0, "total_cost": "=IF(H17=200, (E17/1000000)*VLOOKUP(D17, ai_models!A:F, 4, FALSE) + (F17/1000000)*VLOOKUP(D17, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 610.0, "created_at": "2026-11-21T11:05:00"}, {"log_id": 17.0, "org_id": 2.0, "key_id": 3.0, "model_id": 2.0, "input_tokens": 100000.0, "output_tokens": 50000.0, "total_cost": "=IF(H18=200, (E18/1000000)*VLOOKUP(D18, ai_models!A:F, 4, FALSE) + (F18/1000000)*VLOOKUP(D18, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 1290.0, "created_at": "2026-11-22T18:20:00"}, {"log_id": 18.0, "org_id": 2.0, "key_id": 3.0, "model_id": 4.0, "input_tokens": 400000.0, "output_tokens": 200000.0, "total_cost": "=IF(H19=200, (E19/1000000)*VLOOKUP(D19, ai_models!A:F, 4, FALSE) + (F19/1000000)*VLOOKUP(D19, ai_models!A:F, 5, FALSE), 0)", "status_code": 402.0, "latency_ms": 42.0, "created_at": "2026-11-23T09:15:00"}, {"log_id": 19.0, "org_id": 3.0, "key_id": 5.0, "model_id": 1.0, "input_tokens": 800000.0, "output_tokens": 300000.0, "total_cost": "=IF(H20=200, (E20/1000000)*VLOOKUP(D20, ai_models!A:F, 4, FALSE) + (F20/1000000)*VLOOKUP(D20, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 890.0, "created_at": "2026-11-19T11:30:00"}, {"log_id": 20.0, "org_id": 3.0, "key_id": 5.0, "model_id": 2.0, "input_tokens": 500000.0, "output_tokens": 200000.0, "total_cost": "=IF(H21=200, (E21/1000000)*VLOOKUP(D21, ai_models!A:F, 4, FALSE) + (F21/1000000)*VLOOKUP(D21, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 1850.0, "created_at": "2026-11-20T13:45:00"}, {"log_id": 21.0, "org_id": 3.0, "key_id": 5.0, "model_id": 3.0, "input_tokens": 400000.0, "output_tokens": 150000.0, "total_cost": "=IF(H22=200, (E22/1000000)*VLOOKUP(D22, ai_models!A:F, 4, FALSE) + (F22/1000000)*VLOOKUP(D22, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 1720.0, "created_at": "2026-11-21T15:20:00"}, {"log_id": 22.0, "org_id": 3.0, "key_id": 5.0, "model_id": 4.0, "input_tokens": 300000.0, "output_tokens": 100000.0, "total_cost": "=IF(H23=200, (E23/1000000)*VLOOKUP(D23, ai_models!A:F, 4, FALSE) + (F23/1000000)*VLOOKUP(D23, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 1960.0, "created_at": "2026-11-22T10:10:00"}, {"log_id": 23.0, "org_id": 3.0, "key_id": 6.0, "model_id": 3.0, "input_tokens": 600000.0, "output_tokens": 200000.0, "total_cost": "=IF(H24=200, (E24/1000000)*VLOOKUP(D24, ai_models!A:F, 4, FALSE) + (F24/1000000)*VLOOKUP(D24, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 2040.0, "created_at": "2026-11-23T14:00:00"}, {"log_id": 24.0, "org_id": 3.0, "key_id": 6.0, "model_id": 4.0, "input_tokens": 400000.0, "output_tokens": 200000.0, "total_cost": "=IF(H25=200, (E25/1000000)*VLOOKUP(D25, ai_models!A:F, 4, FALSE) + (F25/1000000)*VLOOKUP(D25, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 2280.0, "created_at": "2026-11-24T11:25:00"}, {"log_id": 25.0, "org_id": 3.0, "key_id": 6.0, "model_id": 4.0, "input_tokens": 200000.0, "output_tokens": 100000.0, "total_cost": "=IF(H26=200, (E26/1000000)*VLOOKUP(D26, ai_models!A:F, 4, FALSE) + (F26/1000000)*VLOOKUP(D26, ai_models!A:F, 5, FALSE), 0)", "status_code": 429.0, "latency_ms": 36.0, "created_at": "2026-11-24T16:50:00"}, {"log_id": 26.0, "org_id": 4.0, "key_id": 7.0, "model_id": 1.0, "input_tokens": 600000.0, "output_tokens": 250000.0, "total_cost": "=IF(H27=200, (E27/1000000)*VLOOKUP(D27, ai_models!A:F, 4, FALSE) + (F27/1000000)*VLOOKUP(D27, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 760.0, "created_at": "2026-11-20T10:00:00"}, {"log_id": 27.0, "org_id": 4.0, "key_id": 7.0, "model_id": 2.0, "input_tokens": 300000.0, "output_tokens": 120000.0, "total_cost": "=IF(H28=200, (E28/1000000)*VLOOKUP(D28, ai_models!A:F, 4, FALSE) + (F28/1000000)*VLOOKUP(D28, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 1580.0, "created_at": "2026-11-21T14:35:00"}, {"log_id": 28.0, "org_id": 4.0, "key_id": 7.0, "model_id": 3.0, "input_tokens": 500000.0, "output_tokens": 200000.0, "total_cost": "=IF(H29=200, (E29/1000000)*VLOOKUP(D29, ai_models!A:F, 4, FALSE) + (F29/1000000)*VLOOKUP(D29, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 1920.0, "created_at": "2026-11-22T17:10:00"}, {"log_id": 29.0, "org_id": 4.0, "key_id": 7.0, "model_id": 4.0, "input_tokens": 350000.0, "output_tokens": 150000.0, "total_cost": "=IF(H30=200, (E30/1000000)*VLOOKUP(D30, ai_models!A:F, 4, FALSE) + (F30/1000000)*VLOOKUP(D30, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 2150.0, "created_at": "2026-11-23T19:45:00"}, {"log_id": 30.0, "org_id": 4.0, "key_id": 7.0, "model_id": 2.0, "input_tokens": 400000.0, "output_tokens": 200000.0, "total_cost": "=IF(H31=200, (E31/1000000)*VLOOKUP(D31, ai_models!A:F, 4, FALSE) + (F31/1000000)*VLOOKUP(D31, ai_models!A:F, 5, FALSE), 0)", "status_code": 200.0, "latency_ms": 1810.0, "created_at": "2026-11-25T10:30:00"}, {"log_id": 31.0, "org_id": 1.0, "key_id": 2.0, "model_id": 2.0, "input_tokens": 200000.0, "output_tokens": 80000.0, "total_cost": "=IF(H32=200, (E32/1000000)*VLOOKUP(D32, ai_models!A:F, 4, FALSE) + (F32/1000000)*VLOOKUP(D32, ai_models!A:F, 5, FALSE), 0)", "status_code": 429.0, "latency_ms": 1050.0, "created_at": "2026-12-03T10:02:43"}], "transactions": [{"tx_id": 1.0, "org_id": 1.0, "tx_type": "topup", "amount": 20.0, "balance_after": "=SUMIF($B$2:B2, B2, $D$2:D2)", "reference_log_id": null, "created_at": "2026-11-01T09:05:00"}, {"tx_id": 2.0, "org_id": 2.0, "tx_type": "topup", "amount": 10.0, "balance_after": "=SUMIF($B$2:B3, B3, $D$2:D3)", "reference_log_id": null, "created_at": "2026-11-02T13:05:00"}, {"tx_id": 3.0, "org_id": 1.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F4, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B4, B4, $D$2:D4)", "reference_log_id": 1.0, "created_at": "2026-11-05T10:12:00"}, {"tx_id": 4.0, "org_id": 2.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F5, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B5, B5, $D$2:D5)", "reference_log_id": 7.0, "created_at": "2026-11-06T19:00:00"}, {"tx_id": 5.0, "org_id": 1.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F6, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B6, B6, $D$2:D6)", "reference_log_id": 2.0, "created_at": "2026-11-08T14:30:00"}, {"tx_id": 6.0, "org_id": 2.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F7, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B7, B7, $D$2:D7)", "reference_log_id": 8.0, "created_at": "2026-11-10T21:15:00"}, {"tx_id": 7.0, "org_id": 1.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F8, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B8, B8, $D$2:D8)", "reference_log_id": 3.0, "created_at": "2026-11-12T16:45:00"}, {"tx_id": 8.0, "org_id": 2.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F9, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B9, B9, $D$2:D9)", "reference_log_id": 9.0, "created_at": "2026-11-14T22:40:00"}, {"tx_id": 9.0, "org_id": 1.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F10, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B10, B10, $D$2:D10)", "reference_log_id": 4.0, "created_at": "2026-11-15T11:20:00"}, {"tx_id": 10.0, "org_id": 1.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F11, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B11, B11, $D$2:D11)", "reference_log_id": 5.0, "created_at": "2026-11-18T09:50:00"}, {"tx_id": 11.0, "org_id": 3.0, "tx_type": "topup", "amount": 30.0, "balance_after": "=SUMIF($B$2:B12, B12, $D$2:D12)", "reference_log_id": null, "created_at": "2026-11-18T16:00:00"}, {"tx_id": 12.0, "org_id": 4.0, "tx_type": "topup", "amount": 15.0, "balance_after": "=SUMIF($B$2:B13, B13, $D$2:D13)", "reference_log_id": null, "created_at": "2026-11-19T09:00:00"}, {"tx_id": 13.0, "org_id": 1.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F14, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B14, B14, $D$2:D14)", "reference_log_id": 11.0, "created_at": "2026-11-19T10:20:00"}, {"tx_id": 14.0, "org_id": 3.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F15, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B15, B15, $D$2:D15)", "reference_log_id": 19.0, "created_at": "2026-11-19T11:30:00"}, {"tx_id": 15.0, "org_id": 1.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F16, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B16, B16, $D$2:D16)", "reference_log_id": 12.0, "created_at": "2026-11-19T14:15:00"}, {"tx_id": 16.0, "org_id": 2.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F17, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B17, B17, $D$2:D17)", "reference_log_id": 15.0, "created_at": "2026-11-19T20:10:00"}, {"tx_id": 17.0, "org_id": 1.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F18, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B18, B18, $D$2:D18)", "reference_log_id": 13.0, "created_at": "2026-11-20T09:30:00"}, {"tx_id": 18.0, "org_id": 4.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F19, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B19, B19, $D$2:D19)", "reference_log_id": 26.0, "created_at": "2026-11-20T10:00:00"}, {"tx_id": 19.0, "org_id": 3.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F20, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B20, B20, $D$2:D20)", "reference_log_id": 20.0, "created_at": "2026-11-20T13:45:00"}, {"tx_id": 20.0, "org_id": 2.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F21, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B21, B21, $D$2:D21)", "reference_log_id": 16.0, "created_at": "2026-11-21T11:05:00"}, {"tx_id": 21.0, "org_id": 4.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F22, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B22, B22, $D$2:D22)", "reference_log_id": 27.0, "created_at": "2026-11-21T14:35:00"}, {"tx_id": 22.0, "org_id": 3.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F23, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B23, B23, $D$2:D23)", "reference_log_id": 21.0, "created_at": "2026-11-21T15:20:00"}, {"tx_id": 23.0, "org_id": 1.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F24, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B24, B24, $D$2:D24)", "reference_log_id": 14.0, "created_at": "2026-11-21T16:40:00"}, {"tx_id": 24.0, "org_id": 3.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F25, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B25, B25, $D$2:D25)", "reference_log_id": 22.0, "created_at": "2026-11-22T10:10:00"}, {"tx_id": 25.0, "org_id": 4.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F26, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B26, B26, $D$2:D26)", "reference_log_id": 28.0, "created_at": "2026-11-22T17:10:00"}, {"tx_id": 26.0, "org_id": 2.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F27, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B27, B27, $D$2:D27)", "reference_log_id": 17.0, "created_at": "2026-11-22T18:20:00"}, {"tx_id": 27.0, "org_id": 3.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F28, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B28, B28, $D$2:D28)", "reference_log_id": 23.0, "created_at": "2026-11-23T14:00:00"}, {"tx_id": 28.0, "org_id": 4.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F29, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B29, B29, $D$2:D29)", "reference_log_id": 29.0, "created_at": "2026-11-23T19:45:00"}, {"tx_id": 29.0, "org_id": 3.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F30, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B30, B30, $D$2:D30)", "reference_log_id": 24.0, "created_at": "2026-11-24T11:25:00"}, {"tx_id": 30.0, "org_id": 4.0, "tx_type": "deduct", "amount": "=-VLOOKUP(F31, usage_logs!A:G, 7, FALSE)", "balance_after": "=SUMIF($B$2:B31, B31, $D$2:D31)", "reference_log_id": 30.0, "created_at": "2026-11-25T10:30:00"}], "alert_notifications": [{"alert_id": 1.0, "org_id": 2.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($5.00)，目前剩餘 $3.4100", "is_read": 0.0, "created_at": "2026-11-14T22:40:01"}, {"alert_id": 2.0, "org_id": 1.0, "alert_type": "key_limit_reached", "message": "金鑰「程式碼審查助手」(sk-proj-3c4d) 已達單月預算上限 ($5.00)，請求已阻斷 (HTTP 429)", "is_read": 0.0, "created_at": "2026-11-18T15:10:01"}, {"alert_id": 3.0, "org_id": 3.0, "alert_type": "key_limit_reached", "message": "金鑰「多語系翻譯服務」(sk-proj-9d4e) 已達單月預算上限 ($8.00)，請求已阻斷 (HTTP 429)", "is_read": 0.0, "created_at": "2026-11-24T16:50:01"}, {"alert_id": 4.0, "org_id": 4.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($5.00)，目前剩餘 $4.1350", "is_read": 0.0, "created_at": "2026-11-25T10:30:01"}, {"alert_id": 5.0, "org_id": 5.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($5.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-19T09:45:00"}, {"alert_id": 6.0, "org_id": 6.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($10.00)，目前剩餘 $0.0000", "is_read": 1.0, "created_at": "2026-11-19T10:30:00"}, {"alert_id": 7.0, "org_id": 7.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($5.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-19T11:15:00"}, {"alert_id": 8.0, "org_id": 8.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($8.00)，目前剩餘 $0.0000", "is_read": 1.0, "created_at": "2026-11-19T13:35:00"}, {"alert_id": 9.0, "org_id": 9.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($5.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-19T14:55:00"}, {"alert_id": 10.0, "org_id": 10.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($10.00)，目前剩餘 $0.0000", "is_read": 1.0, "created_at": "2026-11-19T16:15:00"}, {"alert_id": 11.0, "org_id": 11.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($15.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-20T09:00:00"}, {"alert_id": 12.0, "org_id": 12.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($20.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-20T09:45:00"}, {"alert_id": 13.0, "org_id": 13.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($5.00)，目前剩餘 $0.0000", "is_read": 1.0, "created_at": "2026-11-20T10:35:00"}, {"alert_id": 14.0, "org_id": 14.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($5.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-20T12:05:00"}, {"alert_id": 15.0, "org_id": 15.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($10.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-20T14:25:00"}, {"alert_id": 16.0, "org_id": 16.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($8.00)，目前剩餘 $0.0000", "is_read": 1.0, "created_at": "2026-11-20T15:45:00"}, {"alert_id": 17.0, "org_id": 17.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($10.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-21T09:15:00"}, {"alert_id": 18.0, "org_id": 18.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($12.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-21T10:45:00"}, {"alert_id": 19.0, "org_id": 19.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($5.00)，目前剩餘 $0.0000", "is_read": 1.0, "created_at": "2026-11-21T13:30:00"}, {"alert_id": 20.0, "org_id": 20.0, "alert_type": "key_limit_reached", "message": "金鑰「簡報大綱助理金鑰」(sk-proj-3a6c) 已達單月預算上限 ($6.00)，請求已阻斷 (HTTP 429)", "is_read": 1.0, "created_at": "2026-11-21T15:20:00"}, {"alert_id": 21.0, "org_id": 21.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($10.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-22T09:30:00"}, {"alert_id": 22.0, "org_id": 22.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($5.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-22T11:20:00"}, {"alert_id": 23.0, "org_id": 23.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($8.00)，目前剩餘 $0.0000", "is_read": 1.0, "created_at": "2026-11-22T14:15:00"}, {"alert_id": 24.0, "org_id": 24.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($5.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-22T16:45:00"}, {"alert_id": 25.0, "org_id": 25.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($10.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-23T09:25:00"}, {"alert_id": 26.0, "org_id": 26.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($8.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-23T11:55:00"}, {"alert_id": 27.0, "org_id": 27.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($5.00)，目前剩餘 $0.0000", "is_read": 1.0, "created_at": "2026-11-23T14:35:00"}, {"alert_id": 28.0, "org_id": 28.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($5.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-24T10:00:00"}, {"alert_id": 29.0, "org_id": 29.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($6.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-24T13:40:00"}, {"alert_id": 30.0, "org_id": 30.0, "alert_type": "low_balance", "message": "帳戶餘額已低於警戒值 ($10.00)，目前剩餘 $0.0000", "is_read": 0.0, "created_at": "2026-11-25T09:10:00"}, {"alert_id": 31.0, "org_id": 1.0, "alert_type": "key_limit_reached", "message": "金鑰「程式碼審查助手」(sk-proj-3c4d) 已達單月預算上限 ($5)，請求已阻斷", "is_read": 0.0, "created_at": "2026-12-03T10:02:43"}]};
+  function openWorkspace(){sessionVersion++;document.getElementById('gate').hidden=true;document.querySelector('.app-layout').hidden=false;document.querySelector('.rbac-switcher').style.display='none';document.getElementById('workspaceNote').textContent=demoMode?'離線展示模式 · 不會修改雲端資料':'Google Sheets 工作區 · 用量與預算';document.getElementById('connectionLabel').textContent=demoMode?'離線展示':'等待同步';}
+  function enterDemo(){demoMode=true;currentUser={...sample.users[0],role:'viewer'};openWorkspace();refreshData();}
+  function logout(){if(sessionToken&&!demoMode)callGAS({action:"logout"});sessionToken="";sessionVersion++;currentUser=null;appData=null;demoMode=false;document.querySelector('.app-layout').hidden=true;document.getElementById('gate').hidden=false;document.getElementById('loginPwd').value='';document.getElementById('authMsg').textContent='';document.getElementById('aiOutput').textContent='請開始新的分析。';document.getElementById('newKeyAlert').textContent='';document.getElementById('newKeyAlert').style.display='none';}
+  function demoResponse(p){if(p.action==='getAllData'){const id=currentUser.org_id;const org=sample.organizations.find(x=>String(x.org_id)===String(id));const own=k=>sample[k].filter(x=>String(x.org_id)===String(id));return {status:'ok',organization:org,api_keys:own('api_keys'),users:own('users'),ai_models:sample.ai_models,usage_logs:own('usage_logs'),alerts:own('alert_notifications'),transactions:own('transactions')};}return {status:'error',message:'離線展示僅供檢視，請登入雲端工作區使用此功能。'};}
+  function updateEstimate(){const m=appData?.ai_models.find(x=>String(x.model_id)===document.getElementById('pgModel').value);const a=Number(document.getElementById('pgIn').value),b=Number(document.getElementById('pgOut').value);document.getElementById('estimate').textContent=m&&a>=0&&b>=0?'預估費用 USD $'+((a*Number(m.input_price_per_1m)+b*Number(m.output_price_per_1m))/1e6).toFixed(6)+' · 實際扣款以後端為準':'請輸入有效 Token 數量';}
+  ['pgModel','pgIn','pgOut'].forEach(id=>document.getElementById(id).addEventListener('input',updateEstimate));
+  document.getElementById('loginPwd').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
+
+function renderExtra(){const tx=document.getElementById('txView'),al=document.getElementById('alertView');tx.replaceChildren();al.replaceChildren();const table=document.createElement('table');table.className='clean-table';for(const r of [['類型','金額 USD','時間'],...(appData.transactions||[]).map(t=>[t.tx_type,Number.isFinite(Number(t.amount))?Number(t.amount).toFixed(4):'—',t.created_at])]){const tr=table.insertRow();r.forEach(v=>tr.insertCell().textContent=v);}tx.append(table);for(const a of appData.alerts||[]){const d=document.createElement('p');d.className='p-3 border rounded';d.textContent=a.message;al.append(d);}if(!al.children.length)al.textContent='目前沒有通知';}
+</script>
+</body>
+</html>
